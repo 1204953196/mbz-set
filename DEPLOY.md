@@ -6,14 +6,17 @@
   - `mbz-back`：ruff + lint-imports + pytest（CI 内起 MySQL 8 服务容器）
   - `mbz-front`：vitest + 构建
   - `mbz-back-front`：构建
-- **CD**（`.github/workflows/cd.yml`）：打 tag `v*`（如 `v0.1.0`）时触发
-  1. 把仓库里的 `docker-compose.yml` 同步到 `/opt/mbz`（编排以仓库为准）
-  2. SSH 登录服务器：`git fetch` + `checkout <tag>` → 清掉没在用的旧镜像
-     → `docker compose build` → `docker compose up -d`
-  3. **镜像在服务器上本地构建，不走 GHCR 拉取**：这台服务器到 ghcr.io 拉
+- **CD**（`.github/workflows/cd.yml`）：打 tag `v*`（如 `v0.1.1`）时触发
+  1. SSH 登录服务器：`git fetch`（强制 HTTP/1.1 + 重试，避开国内 TLS 抖动）+
+     `checkout <tag>`
+  2. 按 tag 里的版本重写 `/opt/mbz/docker-compose.yml` 与 `compose.override.yml`
+     （编排以仓库为准，服务器不用手工维护）
+  3. 清掉没在用的旧镜像 → `docker compose build` → `docker compose up -d`
+  4. 等 `/api/v1/health` 通过、两个前端 200，才算发版成功（失败会打印 backend 日志并让流水线红）
+  5. **镜像在服务器上本地构建，不走 GHCR 拉取**：这台服务器到 ghcr.io 拉
      3.35G 的 torch 层实测只有 ~9KB/s，11G 后端镜像拉不完；而服务器上
-     pip/npm/HF 都走国内镜像，本地构建更快。BuildKit 层缓存留在服务器，
-     依赖和模型不变时重建只要几十秒（首次构建要下 torch + 模型，约 30~40 分钟）。
+     pip/npm 都走国内镜像，本地构建更快。BuildKit 层缓存留在服务器上，
+     依赖不变时重建只要 1~2 分钟（首次要下 torch，约 5~10 分钟）。
 
 ## 一次性准备
 
@@ -44,17 +47,26 @@ curl -fsSL https://get.docker.com | bash
 mkdir -p /opt/mbz
 # CD 会在 /opt/mbz/repo 里 checkout tag 再本地构建，所以这里要有仓库克隆
 git clone https://github.com/1204953196/mbz-set.git /opt/mbz/repo
+
+# embedding 模型缓存：从已有镜像里抽一份（约 460MB），运行时只读挂进 /app/hf-cache。
+# 新机器没有旧镜像时，把 Dockerfile 的 SKIP_MODEL_DOWNLOAD 去掉让它自己下一次即可。
+docker create --name mbz-model ghcr.io/1204953196/mbz-set/mbz-back:latest true
+docker cp mbz-model:/app/hf-cache /opt/mbz/hf-cache
+docker rm -f mbz-model
 ```
 
-`/opt/mbz/compose.override.yml` 负责把构建上下文指到 `./repo/*`（这份是服务器专用，
-CD 不会覆盖它）：
+`/opt/mbz/compose.override.yml` 由 CD 每次发版重写（构建上下文指向 `./repo/*`，
+并通过 `SKIP_MODEL_DOWNLOAD=1` 跳过镜像内的模型下载），内容大致是：
 
 ```yaml
 services:
   milvus:
     build: ./repo/milvus-lite
   mbz-back:
-    build: ./repo/mbz-back
+    build:
+      context: ./repo/mbz-back
+      args:
+        SKIP_MODEL_DOWNLOAD: "1"
   mbz-front:
     build: ./repo/mbz-front
   mbz-back-front:
@@ -72,6 +84,8 @@ services:
       - MILVUS_TIMEOUT=${MILVUS_TIMEOUT:-60}
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    volumes:
+      - ./hf-cache:/app/hf-cache:ro
     depends_on:
       mysql:
         condition: service_healthy
