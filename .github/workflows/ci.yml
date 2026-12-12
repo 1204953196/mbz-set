@@ -21,8 +21,11 @@ jobs:
         image: mysql:8.0
         env:
           MYSQL_ROOT_PASSWORD: root
-          MYSQL_ROOT_HOST: '%'
-          MYSQL_DATABASE: mbz
+          # 社区版 mysql 镜像不认 MYSQL_ROOT_HOST；用 MYSQL_USER/MYSQL_PASSWORD 建出 'mbz'@'%'，
+          # 并把 MYSQL_DATABASE 设为 mbz_test，使该账号对测试库有完整权限（可远程连）。
+          MYSQL_USER: mbz
+          MYSQL_PASSWORD: mbzpass
+          MYSQL_DATABASE: mbz_test
         ports:
           - 3306:3306
         options: >-
@@ -40,7 +43,7 @@ jobs:
       MYSQL_DATABASE: mbz
       LLM_PROVIDER: fake
       SEED_ON_STARTUP: false
-      TEST_DATABASE_URL: mysql+pymysql://root:***@127.0.0.1:3306/mbz_test?charset=utf8mb4
+      TEST_DATABASE_URL: mysql+pymysql://mbz:***@127.0.0.1:3306/mbz_test?charset=utf8mb4
     steps:
       - uses: actions/checkout@v4
 
