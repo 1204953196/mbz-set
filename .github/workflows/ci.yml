@@ -16,23 +16,6 @@ jobs:
     defaults:
       run:
         working-directory: mbz-back
-    services:
-      mysql:
-        image: mysql:8.0
-        env:
-          MYSQL_ROOT_PASSWORD: root
-          # 社区版 mysql 镜像不认 MYSQL_ROOT_HOST；用 MYSQL_USER/MYSQL_PASSWORD 建出 'mbz'@'%'，
-          # 并把 MYSQL_DATABASE 设为 mbz_test，使该账号对测试库有完整权限（可远程连）。
-          MYSQL_USER: mbz
-          MYSQL_PASSWORD: mbzpass
-          MYSQL_DATABASE: mbz_test
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h localhost -proot"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=10
     env:
       MYSQL_HOST: 127.0.0.1
       MYSQL_PORT: 3306
@@ -46,6 +29,21 @@ jobs:
       TEST_DATABASE_URL: mysql+pymysql://mbz:***@127.0.0.1:3306/mbz_test?charset=utf8mb4
     steps:
       - uses: actions/checkout@v4
+
+      - name: Start MySQL
+        run: |
+          docker run -d --name mbz-mysql -p 3306:3306 \
+            -e MYSQL_ROOT_PASSWORD=root \
+            -e MYSQL_USER=mbz \
+            -e MYSQL_PASSWORD=mbzpass \
+            -e MYSQL_DATABASE=mbz_test \
+            mysql:8.0 --default-authentication-plugin=mysql_native_password
+          for i in $(seq 1 30); do
+            if docker exec mbz-mysql mysqladmin ping -uroot -proot --silent; then
+              echo "MySQL is ready"; break
+            fi
+            sleep 2
+          done
 
       - uses: actions/setup-python@v5
         with:
