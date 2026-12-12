@@ -23,6 +23,27 @@ services:
       retries: 20
       start_period: 30s
 
+  # 向量库（Milvus Lite）：资料库切片的向量存在这里，不再落本地 .npy。
+  # 选 Lite 而不是完整版 standalone：standalone 约需 4GB 内存，本机只有 1.9GB，
+  # 跑起来会把 MySQL 一起拖垮。客户端仍是官方 pymilvus，协议与完整版一致，
+  # 将来换完整版只要把 MILVUS_URI 指过去，业务代码不用改。
+  milvus:
+    image: ghcr.io/${GHCR_REPO:-OWNER/mbz-set}/mbz-milvus:${MBZ_TAG:-latest}
+    # 本地构建模式：docker compose build 时取消下面这行注释
+    # build: ./milvus-lite
+    container_name: mbz-milvus
+    restart: unless-stopped
+    volumes:
+      - milvus-data:/data/milvus
+    ports:
+      - "127.0.0.1:19530:19530"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket;socket.create_connection(('127.0.0.1',19530),3);s.close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
   mbz-back:
     image: ghcr.io/${GHCR_REPO:-OWNER/mbz-set}/mbz-back:${MBZ_TAG:-latest}
     # 本地构建模式：docker compose build 时取消下面两行注释
@@ -32,10 +53,16 @@ services:
     env_file: .env
     environment:
       - MYSQL_HOST=${MYSQL_HOST:-mysql}
+      # 检索底座：milvus = 向量写进 Milvus；local = 本地 .npy（默认，可离线）
+      - KB_VECTOR_STORE=${KB_VECTOR_STORE:-milvus}
+      - MILVUS_URI=${MILVUS_URI:-http://milvus:19530}
+      - MILVUS_TIMEOUT=${MILVUS_TIMEOUT:-60}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
       mysql:
+        condition: service_healthy
+      milvus:
         condition: service_healthy
     ports:
       - "127.0.0.1:8000:8000"
@@ -69,3 +96,4 @@ services:
 
 volumes:
   mysql-data:
+  milvus-data:

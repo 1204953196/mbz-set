@@ -86,3 +86,45 @@ MBZ_TAG=v上一个版本 docker compose up -d
 - 服务器密码只用于第一次下发公钥，后续一律走 SSH 密钥；切勿把密码写进任何仓库文件。
 - GHCR 镜像默认私有，服务器拉取需要 `GHCR_TOKEN`；若仓库公开可省略。
 - 前端构建期的 `VITE_API_BASE` 默认 `/api/v1`（与 nginx 反代路径匹配），如需覆盖可在 Dockerfile build 阶段加 `ARG/ENV`。
+
+## 向量库（Milvus Lite）
+
+资料库切片的向量存在向量库里，不再落本地 `embeddings.npy`。
+
+- **为什么是 Milvus Lite**：完整版 Milvus standalone 约需 4GB 内存，
+  服务器只有 1.9GB 内存，跑起来会把 MySQL 一起拖垮；
+  Milvus Lite 是单进程服务，常驻内存约 90MB。
+- **客户端不变**：后端用官方 `pymilvus`，走标准 Milvus gRPC 协议，
+  集合与检索 API 与完整版一致。将来换完整版 Milvus，只要把 `MILVUS_URI`
+  指到新地址，业务代码一行都不用改。
+- **端口**：容器内 19530，只映射到 `127.0.0.1`，不暴露公网。
+
+### 服务器上的环境变量（写在 `/opt/mbz/.env`）
+
+```env
+# 检索底座：milvus = 向量写进向量库；local = 本地 .npy
+KB_VECTOR_STORE=milvus
+MILVUS_URI=http://milvus:19530
+MILVUS_TIMEOUT=60
+```
+
+### 切换到向量库后必须重建索引
+
+索引版本号对应物理集合名（`teaching_kb_v1` / `sales_kb_v1`）。
+切换底座后旧的本地索引不会自动进集合，**必须重建一次**，
+否则检索会显式空检索（后台会打 ERROR 日志）：
+
+```bash
+# 后台接口触发重建（需要管理员令牌）
+curl -X POST http://127.0.0.1:8000/api/v1/admin/kb/indexes/rebuild \
+  -H "X-Admin-Token: <令牌>" -H "Content-Type: application/json" \
+  -d '{"kbType": "teaching"}'
+
+# 重建后用检索测试确认能命中
+curl -X POST http://127.0.0.1:8000/api/v1/admin/kb/search-test \
+  -H "X-Admin-Token: <令牌>" -H "Content-Type: application/json" \
+  -d '{"kbType": "teaching", "query": "怎么申请退款"}'
+```
+
+集合数据落在 docker 卷 `milvus-data`（容器内 `/data/milvus`），
+`docker compose down` 不删卷；确认不要了再 `docker volume rm mbz_milvus-data`。

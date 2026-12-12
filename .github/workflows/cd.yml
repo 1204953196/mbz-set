@@ -29,6 +29,8 @@ jobs:
             context: mbz-front
           - name: mbz-back-front
             context: mbz-back-front
+          - name: mbz-milvus
+            context: milvus-lite
     steps:
       - uses: actions/checkout@v4
 

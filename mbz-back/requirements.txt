@@ -18,4 +18,8 @@ python-multipart>=0.0.9
 pymupdf>=1.24
 sentence-transformers>=3.0
 
+# Milvus 客户端（向量库底座，D-12 可选增强；服务端用 milvus-lite）
+# 固定 3.0.4：与实测通过的 milvus-lite 3.2.2 组合过，且不会降级 numpy（torch 兼容）
+pymilvus==3.0.4
+
 # 开发/测试依赖见 requirements-dev.txt（本文件只装运行依赖）

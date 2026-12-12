@@ -1,0 +1,29 @@
+services:
+  milvus:
+    build: ./repo/milvus-lite
+  mbz-back:
+    build: ./repo/mbz-back
+  mbz-front:
+    build: ./repo/mbz-front
+  mbz-back-front:
+    build: ./repo/mbz-back-front
+  # 练习任务后台进程：与 mbz-back 同镜像，同一份 env，单独常驻消费 practice_tasks
+  # 只声明 image（不声明 build），避免 compose 因服务 config-hash 不同触发重复构建
+  mbz-practice-worker:
+    image: ghcr.io/${GHCR_REPO:-OWNER/mbz-set}/mbz-back:${MBZ_TAG:-latest}
+    container_name: mbz-practice-worker
+    restart: unless-stopped
+    command: ["python", "-m", "api.practice_worker"]
+    env_file: .env
+    environment:
+      - MYSQL_HOST=${MYSQL_HOST:-mysql}
+      - KB_VECTOR_STORE=${KB_VECTOR_STORE:-milvus}
+      - MILVUS_URI=${MILVUS_URI:-http://milvus:19530}
+      - MILVUS_TIMEOUT=${MILVUS_TIMEOUT:-60}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      milvus:
+        condition: service_healthy
