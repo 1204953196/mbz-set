@@ -136,7 +136,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: "",
         name: "analytics",
-        component: () => import("@/views/placeholder/AnalyticsPlaceholder.vue"),
+        component: () => import("@/views/analytics/AnalyticsBoardView.vue"),
         meta: { title: "学情看板", requiresAuth: true }
       }
     ]

@@ -20,15 +20,41 @@ export interface MasteryTrendPoint {
   accuracy: number
 }
 
+export interface AnalyticsSample {
+  totalAnswers: number
+  correctAnswers: number
+  practiceAnswers: number
+  practiceCorrect: number
+  practiceAccuracy: number | null
+  examAnswers: number
+  examCorrect: number
+  examAccuracy: number | null
+}
+
+export interface TypeStat {
+  questionType: string
+  right: number
+  total: number
+  accuracy: number
+  averageScore: number
+}
+
 export interface WeakPoint {
   chapterId: string
   chapterTitle: string
   accuracy: number
   reason: string
+  answerCount: number
+  correctCount: number
+  recentAccuracy: number | null
+  recentCount: number
+  topics: string[]
+  typeStats: TypeStat[]
 }
 
 export interface AnalyticsBoardResponse {
   profile: StudentProfile
+  sample: AnalyticsSample
   trend: MasteryTrendPoint[]
   weakPoints: WeakPoint[]
 }
