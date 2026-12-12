@@ -4,10 +4,15 @@ WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
+    PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple \
+    HF_ENDPOINT=https://hf-mirror.com \
+    HF_HOME=/app/hf-cache
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+
+# 预下载 embedding 模型到镜像内 HF 缓存（运行时 local_files_only 加载）
+RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2', device='cpu')"
 
 COPY alembic.ini pyproject.toml ./
 COPY alembic ./alembic
