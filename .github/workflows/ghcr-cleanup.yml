@@ -1,0 +1,61 @@
+name: GHCR cleanup
+
+# 一次性维护用：删掉早期那版 CD 设计推到 GHCR 的私有镜像包。
+# 现在 CD 不再推 GHCR，这个工作流留着只为清理历史包；默认 dry-run。
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: '输入 delete 才会真的删除，其它值只列清单'
+        required: false
+        default: 'no'
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  cleanup:
+    name: List and delete mbz-set packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Cleanup
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -uo pipefail
+          owner="${GITHUB_REPOSITORY%%/*}"
+          echo "owner=$owner confirm=$CONFIRM"
+
+          for pkg in mbz-back mbz-front mbz-back-front mbz-milvus; do
+            name="mbz-set/${pkg}"
+            encoded=$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$name")
+            base="/users/$owner/packages/container/$encoded"
+
+            code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com$base")
+            echo "== $name -> HTTP $code"
+            if [ "$code" != "200" ]; then
+              echo "   跳过（不存在或无权访问）"
+              continue
+            fi
+
+            versions=$(gh api --paginate "$base/versions" --jq '.[] | "\(.id) \(.metadata.container.tags | join(","))"' || true)
+            echo "$versions" | sed 's/^/   version /'
+
+            if [ "$CONFIRM" != "delete" ]; then
+              echo "   dry-run：未删除"
+              continue
+            fi
+
+            for vid in $(echo "$versions" | awk '{print $1}'); do
+              out=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE \
+                -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com$base/versions/$vid")
+              echo "   删除 version $vid -> $out"
+            done
+
+            out=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE \
+              -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com$base")
+            echo "   删除整个包 -> $out (204=成功, 400/404 表示版本没删净或已不存在)"
+          done
