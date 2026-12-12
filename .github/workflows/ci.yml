@@ -39,6 +39,7 @@ jobs:
       MYSQL_DATABASE: mbz
       LLM_PROVIDER: fake
       SEED_ON_STARTUP: false
+      TEST_DATABASE_URL: mysql+pymysql://root:***@127.0.0.1:3306/mbz_test?charset=utf8mb4
     steps:
       - uses: actions/checkout@v4
 
