@@ -1,17 +1,42 @@
 # 服务器部署编排：放在 /opt/mbz/.env 提供 MBZ_TAG 与后端配置
-# MySQL 按项目约定部署在宿主机（不在 Docker 内），通过 host.docker.internal 访问
+# 默认 MySQL 跑在 compose 内（服务名 mysql，后端通过 MYSQL_HOST=mysql 访问）
+# 如 MySQL 部署在宿主机，设 MYSQL_HOST=host.docker.internal 并 compose --profile native-mysql 去掉内置库
 name: mbz
 
 services:
+  mysql:
+    image: mysql:8.0
+    container_name: mbz-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set in .env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-mbz}
+      MYSQL_USER: ${MYSQL_USER:-mbz}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set in .env}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
   mbz-back:
     image: ghcr.io/${GHCR_REPO:-OWNER/mbz-set}/mbz-back:${MBZ_TAG:-latest}
+    # 本地构建模式：docker compose build 时取消下面两行注释
+    # build: ./mbz-back
     container_name: mbz-back
     restart: unless-stopped
     env_file: .env
     environment:
-      - MYSQL_HOST=${MYSQL_HOST:-host.docker.internal}
+      - MYSQL_HOST=${MYSQL_HOST:-mysql}
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    depends_on:
+      mysql:
+        condition: service_healthy
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
@@ -19,10 +44,11 @@ services:
       interval: 30s
       timeout: 5s
       retries: 5
-      start_period: 40s
+      start_period: 60s
 
   mbz-front:
     image: ghcr.io/${GHCR_REPO:-OWNER/mbz-set}/mbz-front:${MBZ_TAG:-latest}
+    # build: ./mbz-front
     container_name: mbz-front
     restart: unless-stopped
     depends_on:
@@ -33,9 +59,13 @@ services:
 
   mbz-back-front:
     image: ghcr.io/${GHCR_REPO:-OWNER/mbz-set}/mbz-back-front:${MBZ_TAG:-latest}
+    # build: ./mbz-back-front
     container_name: mbz-back-front
     restart: unless-stopped
     depends_on:
       - mbz-back
     ports:
       - "8080:80"
+
+volumes:
+  mysql-data:
