@@ -20,6 +20,7 @@ jobs:
   build-push:
     name: Build & push images
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       matrix:
         include:
@@ -58,41 +59,62 @@ jobs:
     name: Deploy to server
     needs: build-push
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     environment: production
     steps:
-      - name: SSH deploy
-        uses: appleboy/ssh-action@v1.2.0
+      - uses: actions/checkout@v4
+
+      # 编排文件以仓库为准推到 /opt/mbz。服务器上的 compose.override.yml 是本地构建用的
+      # （build 上下文指向 ./repo/*），不在这里覆盖，restart 时仍按 override 生效。
+      - name: Sync docker-compose.yml
+        uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
+          source: docker-compose.yml
+          target: /opt/mbz
+          overwrite: true
+
+      - name: SSH deploy
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          # 优先用专门的拉取令牌；没配就退回本次运行的 GITHUB_TOKEN（有效期随 job，够一次发版用）。
+          GHCR_USER: ${{ secrets.GHCR_USER || github.actor }}
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
+          MBZ_TAG: ${{ github.ref_name }}
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          envs: GHCR_USER,GHCR_TOKEN,MBZ_TAG
           script: |
             set -e
             cd /opt/mbz
-            echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u ${{ secrets.GHCR_USER }} --password-stdin
-            export MBZ_TAG=${{ github.ref_name }}
+            REPO="ghcr.io/${{ github.repository }}"
+
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+
+            # 只保留「正在被容器使用」的镜像。服务器盘 49G、后端镜像 11G，
+            # 同时留着历史版本会在 pull 新镜像时把磁盘写满（旧标签在 GHCR 上还在，
+            # 回滚时 MBZ_TAG=旧版本 docker compose pull && up -d 就能拉回来）。
+            prune_unused() {
+              used_ids=$(docker ps -aq | xargs -r docker inspect -f '{{.Image}}' 2>/dev/null | sort -u || true)
+              for svc in mbz-back mbz-front mbz-back-front mbz-milvus; do
+                for image_id in $(docker images "$REPO/$svc" --no-trunc --format '{{.ID}}' | sort -u); do
+                  if ! printf '%s\n' "$used_ids" | grep -qx "$image_id"; then
+                    echo "prune unused image of $svc: $image_id"
+                    docker image rm -f "$image_id" || true
+                  fi
+                done
+              done
+              docker image prune -f
+            }
+
+            # 先腾地方：新镜像要落盘，磁盘只有 ~20G 余量。
+            prune_unused
             docker compose pull
             docker compose up -d
-            docker image prune -f
-            # 清理被取代的旧标签镜像：每个仓库只保留「当前发布版本 + 最近一个历史版本」。
-            # docker image prune -f 只回收无标签的悬空层，而每个发布版本都带着自己的 tag，
-            # 历史镜像不会被自动清掉——一个后端镜像 11.1GB，不清理的话两三次发版就把磁盘写满。
-            REPO="ghcr.io/${{ github.repository }}"
-            # 运行中容器正在用的镜像 ID 永远不删（即使它排在保留名单之外）。
-            used_ids=$(docker inspect -f '{{.Image}}' $(docker ps -q) 2>/dev/null | tr '\n' ' ')
-            for svc in mbz-back mbz-front mbz-back-front mbz-milvus; do
-              # 按创建时间倒序，同一镜像可能挂多个 tag，先按 ID 去重再取「最新两个」之外的。
-              old_ids=$(docker images "$REPO/$svc" --no-trunc --format '{{.CreatedAt}} {{.ID}}' \
-                | sort -r | awk '!seen[$2]++ {print $2}' | tail -n +3 \
-                | while read -r image_id; do
-                    case " $used_ids " in
-                      *" $image_id "*) continue ;;
-                    esac
-                    echo "$image_id"
-                  done)
-              if [ -n "$old_ids" ]; then
-                echo "prune superseded images of $svc: $old_ids"
-                docker image rm -f $old_ids || true
-              fi
-            done
+            # 旧容器被替换后，它们用的镜像才真正空闲下来，再清一次。
+            prune_unused
             docker compose ps

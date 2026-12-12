@@ -7,8 +7,11 @@
   - `mbz-front`：vitest + 构建
   - `mbz-back-front`：构建
 - **CD**（`.github/workflows/cd.yml`）：打 tag `v*`（如 `v0.1.0`）时触发
-  1. 构建三个 Docker 镜像并推送到 GHCR（带版本号与 `latest` 标签）
-  2. SSH 登录服务器执行 `docker compose pull && docker compose up -d`
+  1. 构建四个 Docker 镜像（`mbz-back` / `mbz-front` / `mbz-back-front` / `mbz-milvus`）
+     并推送到 GHCR（带版本号与 `latest` 标签）
+  2. 把仓库里的 `docker-compose.yml` 同步到 `/opt/mbz`（编排以仓库为准）
+  3. SSH 登录服务器：清理没在用的旧镜像 → `docker compose pull && docker compose up -d`
+     → 再清一次（服务器盘 49G，一个后端镜像 11G，留历史版本会把盘写满）
 
 ## 一次性准备
 
@@ -28,8 +31,8 @@ type $env:USERPROFILE\.ssh\mbz_deploy.pub | ssh root@119.91.121.85 "mkdir -p ~/.
 | `SERVER_HOST` | 服务器 IP |
 | `SERVER_USER` | `root` |
 | `SERVER_SSH_KEY` | `mbz_deploy`（**私钥**文件的全部内容） |
-| `GHCR_USER` | 你的 GitHub 用户名 |
-| `GHCR_TOKEN` | GitHub PAT（勾选 `read:packages`），供服务器拉取私有镜像 |
+| `GHCR_USER` | 可选，默认用触发者的 GitHub 用户名 |
+| `GHCR_TOKEN` | 可选，默认用本次运行的 `GITHUB_TOKEN`（有效期随 job，够一次发版拉镜像用）；想用长期令牌再单独配一个带 `read:packages` 的 PAT |
 
 ### 3. 服务器准备（root@服务器）
 
@@ -71,8 +74,10 @@ git push origin main --tags
 流水线会自动构建镜像并部署到服务器。回滚：在服务器 `/opt/mbz` 下执行
 
 ```bash
-MBZ_TAG=v上一个版本 docker compose up -d
+MBZ_TAG=v上一个版本 docker compose pull && MBZ_TAG=v上一个版本 docker compose up -d
 ```
+
+（旧镜像在发版后会被清掉，所以回滚要带 `pull`；GHCR 上的历史 tag 不会被删。）
 
 ## 端口约定
 
