@@ -1,8 +1,8 @@
 # ---- build ----
-FROM node:20-alpine AS build
+FROM node:22-alpine AS build
 WORKDIR /app
-COPY package-lock.json ./
-RUN npm ci
+COPY package.json package-lock.json ./
+RUN npm ci --registry=https://registry.npmmirror.com
 COPY . .
 RUN npm run build
 
