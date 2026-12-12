@@ -1,0 +1,41 @@
+# 服务器部署编排：放在 /opt/mbz/.env 提供 MBZ_TAG 与后端配置
+# MySQL 按项目约定部署在宿主机（不在 Docker 内），通过 host.docker.internal 访问
+name: mbz
+
+services:
+  mbz-back:
+    image: ghcr.io/${GHCR_REPO:-OWNER/mbz-set}/mbz-back:${MBZ_TAG:-latest}
+    container_name: mbz-back
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - MYSQL_HOST=${MYSQL_HOST:-host.docker.internal}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/docs')"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+  mbz-front:
+    image: ghcr.io/${GHCR_REPO:-OWNER/mbz-set}/mbz-front:${MBZ_TAG:-latest}
+    container_name: mbz-front
+    restart: unless-stopped
+    depends_on:
+      - mbz-back
+    ports:
+      - "80:80"
+      - "443:443"
+
+  mbz-back-front:
+    image: ghcr.io/${GHCR_REPO:-OWNER/mbz-set}/mbz-back-front:${MBZ_TAG:-latest}
+    container_name: mbz-back-front
+    restart: unless-stopped
+    depends_on:
+      - mbz-back
+    ports:
+      - "8080:80"

@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (ruff + import-linter + pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mbz-back
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: mbz
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      MYSQL_HOST: 127.0.0.1
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root
+      MYSQL_ROOT_USER: root
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: mbz
+      LLM_PROVIDER: fake
+      SEED_ON_STARTUP: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: mbz-back/requirements*.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+          pip install -e .
+
+      - name: Ruff
+        run: ruff check .
+
+      - name: Import linter
+        run: lint-imports
+
+      - name: Pytest
+        run: pytest --cov --cov-report=term
+
+  front-mbz:
+    name: Front mbz-front (build + test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mbz-front
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: mbz-front/package-lock.json
+      - run: npm ci
+      - run: npm run test --if-present
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mbz-front-dist
+          path: mbz-front/dist
+          retention-days: 7
+
+  front-backfront:
+    name: Front mbz-back-front (build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mbz-back-front
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: mbz-back-front/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mbz-back-front-dist
+          path: mbz-back-front/dist
+          retention-days: 7

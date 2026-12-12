@@ -1,0 +1,13 @@
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+.import_linter_cache
+.coverage
+.uvicorn.err.log
+.uvicorn.out.log
+.env
+tests
+docs
+tools
