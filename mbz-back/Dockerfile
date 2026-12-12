@@ -21,4 +21,5 @@ COPY .env.example .env.example
 
 # 运行时环境变量由 docker-compose 注入，不写入镜像
 EXPOSE 8000
-CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# 启动前自动执行数据库迁移
+CMD ["sh", "-c", "alembic upgrade head && uvicorn api.main:app --host 0.0.0.0 --port 8000"]
