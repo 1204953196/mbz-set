@@ -1,0 +1,304 @@
+/**
+ * 全局设计令牌（Apple 风格）—— 组长维护
+ * ------------------------------------------------------------------
+ * 视觉基准：https://www.apple.com.cn/ （中性色 + 单一强调色 + 大留白 + 大字号）
+ *
+ * 作用范围：全站（门户官网 /、登录页 /login、登录后工作台 /home、对话页 /chat、
+ * 练习 /practice、考试 /exam、学情 /analytics）—— 两套壳共用同一套令牌。
+ * 公共组件与各领域页面一律引用本文件的 CSS 变量，**禁止各页面各写一套色值**；
+ * 新增页面请先用这里的变量，取不到再考虑新增并在本文件登记。
+ *
+ * 变量命名：一律 --<语义>-<层级>，例如 --ink / --ink-2 / --surface-2。
+ *
+ * 文字对比度（WCAG 2.1 AA：正文 ≥ 4.5:1，非文字控件描边 ≥ 3:1）：
+ *   --ink     #1d1d1f  主文字           白底 16.7:1
+ *   --ink-2   #55555a  次级说明文字     白底  7.4:1
+ *   --ink-3   #6b6b70  三级/弱化文字    白底  5.3:1 / 浅灰底 4.9:1
+ *   --link    #0066cc  浅底链接蓝       白底  5.6:1
+ *   --on-accent #ffffff 蓝底/深底上的文字 蓝底 4.7:1
+ * 旧值 #6e6e73 / #86868b 作为正文不达标（3.6:1），已分别收敛到 --ink-2 / --ink-3。
+ * 表单描边用 --border-strong（3.3:1），--border / --border-soft 只做装饰发丝线。
+ */
+
+:root {
+  /* ---------- 色板 ---------- */
+  --ink: #1d1d1f;
+  --ink-2: #55555a;
+  --ink-3: #6b6b70;
+  --ink-invert: #f5f5f7;
+  --ink-invert-2: rgba(245, 245, 247, 0.72);
+  --ink-invert-3: rgba(245, 245, 247, 0.56);
+  --on-accent: #ffffff;
+  --blue: #0071e3;
+  --blue-hover: #0077ed;
+  --blue-soft: rgba(0, 113, 227, 0.12);
+  --link: #0066cc;
+  --link-dark: #2997ff;
+  --link-dark-hover: #64b5ff;
+  --surface: #ffffff;
+  --surface-2: #f5f5f7;
+  --surface-3: #e8e8ed;
+  --border: #d2d2d7;
+  --border-soft: #e8e8ed;
+  --border-strong: #8e8e93;
+  --dark: #1d1d1f;
+  --dark-2: #000000;
+  --red: #ff3b30;
+  --red-ink: #c3102b;
+  --green: #30d158;
+  --orange: #ff9f0a;
+
+  /* ---------- 遮罩与渐变（配图上保证文字可读） ---------- */
+  --scrim-dark: linear-gradient(180deg, rgba(0, 0, 0, 0.6) 0%, rgba(0, 0, 0, 0.8) 100%);
+  --scrim-light: linear-gradient(180deg, rgba(245, 245, 247, 0.82) 0%, rgba(245, 245, 247, 0.92) 100%);
+  --scrim-accent: linear-gradient(135deg, rgba(0, 102, 204, 0.9) 0%, rgba(0, 119, 237, 0.76) 100%);
+  --scrim-cover: linear-gradient(180deg, rgba(0, 0, 0, 0) 35%, rgba(0, 0, 0, 0.74) 100%);
+  --scrim-hero: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.95) 0%,
+    rgba(255, 255, 255, 0.8) 52%,
+    rgba(255, 255, 255, 0.38) 100%
+  );
+  --scrim-glass: rgba(255, 255, 255, 0.72);
+
+  /* ---------- 课程封面渐变（无配图时的占位底） ---------- */
+  --cover-silver: linear-gradient(140deg, var(--surface-3) 0%, var(--border) 100%);
+  --cover-graphite: linear-gradient(140deg, #3a3a3c 0%, var(--dark) 100%);
+  --cover-accent: linear-gradient(140deg, var(--blue-hover) 0%, var(--link) 100%);
+  --cover-sand: linear-gradient(140deg, #e8e0d4 0%, #d6c8b4 100%);
+
+  /* ---------- 圆角 ---------- */
+  --radius-tag: 6px;
+  --radius-control: 12px;
+  --radius-card: 18px;
+  --radius-panel: 22px;
+  --radius-pill: 980px;
+
+  /* ---------- 阴影与焦点 ---------- */
+  --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.06);
+  --shadow-float: 0 12px 40px rgba(0, 0, 0, 0.18);
+  --shadow-entry: 0 6px 20px rgba(0, 0, 0, 0.24);
+  --focus-ring: 0 0 0 3px rgba(0, 113, 227, 0.28);
+  --focus-outline: 2px solid var(--blue);
+
+  /* ---------- 版式 ---------- */
+  --container: 1200px;
+  --container-nav: 980px;
+  --nav-height: 64px;
+  --font-sans: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont,
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas,
+    "Liberation Mono", "Courier New", monospace;
+
+  /* ---------- 间距刻度（页面与壳层统一用这一套） ---------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* ---------- 动效 ---------- */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration-fast: 0.16s;
+  --duration-base: 0.24s;
+
+  /* ---------- Element Plus 变量同步（中性色 + Apple 蓝） ---------- */
+  --el-color-primary: #0071e3;
+  --el-color-primary-light-3: #4d9ceb;
+  --el-color-primary-light-5: #80b8f1;
+  --el-color-primary-light-7: #b3d4f7;
+  --el-color-primary-light-8: #cce2f9;
+  --el-color-primary-light-9: #e6effb;
+  --el-color-primary-dark-2: #005ab6;
+  --el-color-success: #30d158;
+  --el-color-warning: #ff9f0a;
+  --el-color-danger: #ff3b30;
+  --el-color-error: #ff3b30;
+  --el-text-color-primary: var(--ink);
+  --el-text-color-regular: var(--ink);
+  --el-text-color-secondary: var(--ink-2);
+  --el-text-color-placeholder: var(--ink-3);
+  --el-border-color: var(--border);
+  --el-border-color-light: var(--border-soft);
+  --el-border-color-lighter: var(--border-soft);
+  --el-fill-color-blank: var(--surface);
+  --el-fill-color-light: var(--surface-2);
+  --el-fill-color-lighter: #fafafa;
+  --el-bg-color: var(--surface);
+  --el-bg-color-page: var(--surface-2);
+  --el-border-radius-base: var(--radius-control);
+  --el-border-radius-small: 10px;
+  --el-font-family: var(--font-sans);
+}
+
+/* ---------- 基础排版 ---------- */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font-sans);
+  color: var(--ink);
+  background: var(--surface);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+img,
+svg {
+  max-width: 100%;
+}
+
+::selection {
+  background: var(--blue-soft);
+  color: var(--ink);
+}
+
+a {
+  color: var(--link);
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--blue-hover);
+}
+
+/* ---------- 键盘焦点环：全局统一，鼠标点击不显示 ---------- */
+:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+/* Element Plus 的输入框由外层 wrapper 呈现焦点环，内层不再重复描边 */
+.el-input__inner:focus-visible,
+.el-textarea__inner:focus-visible {
+  outline: none;
+}
+
+/* 细滚动条，避免默认滚动条破坏留白感 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.22) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---------- Element Plus 组件的 Apple 化 ---------- */
+.el-button {
+  border-radius: var(--radius-pill);
+  font-weight: 400;
+  letter-spacing: 0;
+  transition: background-color var(--duration-base) ease,
+    border-color var(--duration-base) ease, color var(--duration-base) ease;
+}
+
+.el-button--primary {
+  --el-button-bg-color: var(--blue);
+  --el-button-border-color: var(--blue);
+  --el-button-hover-bg-color: var(--blue-hover);
+  --el-button-hover-border-color: var(--blue-hover);
+}
+
+.el-input__wrapper,
+.el-textarea__inner {
+  border-radius: var(--radius-control);
+  box-shadow: 0 0 0 1px var(--border-strong) inset;
+}
+
+.el-input__wrapper.is-focus,
+.el-textarea__inner:focus {
+  box-shadow: 0 0 0 1px var(--blue) inset, var(--focus-ring);
+}
+
+.el-card {
+  border-radius: var(--radius-card);
+  border-color: var(--border-soft);
+  box-shadow: none;
+}
+
+.el-card__header {
+  border-bottom-color: var(--border-soft);
+}
+
+.el-tag {
+  border-radius: var(--radius-tag);
+  font-weight: 400;
+}
+
+.el-empty__description p {
+  color: var(--ink-3);
+}
+
+.el-progress-bar__outer {
+  background-color: var(--surface-3);
+}
+
+.el-progress-bar__inner {
+  background-color: var(--blue);
+}
+
+.el-statistic__head {
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+.el-statistic__content {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.el-collapse {
+  border-color: var(--border-soft);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.el-collapse-item__header,
+.el-collapse-item__wrap {
+  border-bottom-color: var(--border-soft);
+}
+
+.el-collapse-item__header {
+  font-weight: 500;
+}
+
+.el-tabs__item {
+  font-weight: 400;
+}
+
+.el-tabs__item.is-active {
+  font-weight: 500;
+}
+
+/* ---------- 尊重系统「减少动态效果」设置 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

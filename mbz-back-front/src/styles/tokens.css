@@ -1,0 +1,334 @@
+/* ==========================================================================
+ * 设计令牌层 —— 「极光 Aurora」
+ *
+ * 主题概念：冷色深空 + 青绿到天蓝的品牌渐变 + 一点点紫罗兰极光。
+ * 医疗的「可信」来自克制与秩序，视觉的「惊艳」来自光、层次与玻璃质感：
+ *
+ *   · 浅色 = 晨雾极光：瓷白画布上浮着淡青与淡紫的极光雾，卡片像磨砂玻璃；
+ *   · 深色 = 午夜极光：深空墨蓝底，青绿与天蓝的辉光从边缘渗出。
+ *
+ * 规则：
+ * 1. 本文件只定义变量，不产生选择器副作用（主题切换的根标记除外）。
+ * 2. 组件一律引用语义变量（--app-text / --app-surface-1 / --app-accent），
+ *    不写死色值；换主题只改这一层。
+ * 3. 渐变只用于品牌标识、主按钮、极少数强调数字与装饰光；正文永远用纯色。
+ * 4. 深色不是浅色反相：底色更深、描边更冷、强调色更亮，并带一点辉光。
+ * ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* ---------------------------------------------------------------------- */
+  /* 中性色阶：冷蓝灰。医疗蓝的信任感，避免纯灰的沉闷                       */
+  /* ---------------------------------------------------------------------- */
+  --app-gray-0: #ffffff;
+  --app-gray-25: #fbfdff;
+  --app-gray-50: #f6f9fd;
+  --app-gray-100: #eff4fa;
+  --app-gray-200: #e3ebf4;
+  --app-gray-300: #d0dcea;
+  --app-gray-400: #a3b5c9;
+  --app-gray-500: #768ca4;
+  --app-gray-600: #556b83;
+  --app-gray-700: #3a4e64;
+  --app-gray-800: #223447;
+  --app-gray-900: #0f1d2e;
+
+  /* ---------------------------------------------------------------------- */
+  /* 语义表面                                                               */
+  /* ---------------------------------------------------------------------- */
+  --app-canvas: #e9eff7;
+  --app-bg: #eef3f9;
+  --app-surface-1: #ffffff;
+  --app-surface-2: #f7fafd;
+  --app-surface-3: #eaf1f8;
+  --app-surface-inset: #f8fbfe;
+  --app-surface-hover: #f1f7fc;
+  --app-surface-raised: #ffffff;
+
+  /* 玻璃质感：顶栏、侧栏、对话容器 */
+  --app-glass: rgba(255, 255, 255, 0.72);
+  --app-glass-strong: rgba(255, 255, 255, 0.9);
+  --app-glass-border: rgba(255, 255, 255, 0.7);
+  --app-glass-blur: saturate(1.5) blur(18px);
+  /* 表格底部渐隐的遮罩色，和面板玻璃底色对齐 */
+  --app-table-veil: rgba(255, 255, 255, 0.92);
+
+  /* 极光雾：页面背景的装饰色，只在浅色下低饱和出现 */
+  --app-aurora-teal: rgba(13, 148, 136, 0.16);
+  --app-aurora-cyan: rgba(2, 132, 199, 0.13);
+  --app-aurora-violet: rgba(109, 92, 231, 0.11);
+  --app-grid-line: rgba(15, 29, 46, 0.032);
+
+  /* ---------------------------------------------------------------------- */
+  /* 文字                                                                   */
+  /* ---------------------------------------------------------------------- */
+  --app-text-strong: #0b1826;
+  --app-text: #24384c;
+  --app-text-muted: #566d85;
+  --app-text-faint: #8398ad;
+  --app-text-on-accent: #ffffff;
+
+  /* ---------------------------------------------------------------------- */
+  /* 描边                                                                   */
+  /* ---------------------------------------------------------------------- */
+  --app-border-subtle: #e1eaf3;
+  --app-border: #cddbe8;
+  --app-border-strong: #b1c4d5;
+
+  /* ---------------------------------------------------------------------- */
+  /* 强调色：青绿主色 + 天蓝副色 + 紫罗兰极光点缀                          */
+  /* ---------------------------------------------------------------------- */
+  --app-accent: #0f766e;
+  --app-accent-hover: #0b635c;
+  --app-accent-active: #08524c;
+  --app-accent-strong: #0b5f59;
+  --app-accent-soft: #e2f4f2;
+  --app-accent-softer: #eef9f7;
+  --app-accent-border: #aad9d4;
+  --app-accent-cyan: #0e7490;
+  --app-accent-blue: #0369a1;
+  --app-accent-violet: #6d5ce7;
+  --app-accent-glow: rgba(13, 148, 136, 0.24);
+  --app-focus-ring: 0 0 0 4px rgba(13, 148, 136, 0.14);
+  --app-ring: 0 0 0 1px var(--app-accent), var(--app-focus-ring);
+
+  /* 品牌渐变：青绿 → 蓝，只给品牌标记、主按钮和极少数强调字 */
+  --app-brand-gradient: linear-gradient(135deg, #0f766e 0%, #0e7490 52%, #0369a1 100%);
+  --app-brand-gradient-soft: linear-gradient(
+    135deg,
+    rgba(15, 118, 110, 0.14) 0%,
+    rgba(14, 116, 144, 0.1) 52%,
+    rgba(3, 105, 161, 0.08) 100%
+  );
+  /* 装饰性极光渐变：用于光晕、渐变文字、聚焦边缘 */
+  --app-aurora-gradient: linear-gradient(
+    120deg,
+    #0f766e 0%,
+    #0e7490 34%,
+    #0369a1 68%,
+    #6d5ce7 100%
+  );
+  --app-accent-shadow: 0 10px 30px -12px rgba(13, 148, 136, 0.42);
+
+  /* ---------------------------------------------------------------------- */
+  /* 状态色                                                                 */
+  /* ---------------------------------------------------------------------- */
+  --app-success: #0f8a4b;
+  --app-success-soft: #e6f6ed;
+  --app-success-border: #b8e2c9;
+  --app-success-text: #0b6b3a;
+
+  --app-warning: #b45d0a;
+  --app-warning-soft: #fdf2e3;
+  --app-warning-border: #f0d3a3;
+  --app-warning-text: #914a06;
+
+  --app-danger: #c0342a;
+  --app-danger-soft: #fdecea;
+  --app-danger-border: #f2c5c0;
+  --app-danger-text: #9d261d;
+
+  --app-info: #405a75;
+  --app-info-soft: #edf3f9;
+  --app-info-border: #ccdae8;
+  --app-info-text: #334c64;
+
+  /* ---------------------------------------------------------------------- */
+  /* 字体                                                                   */
+  /* ---------------------------------------------------------------------- */
+  --app-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    'PingFang SC', 'HarmonyOS Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+    'Noto Sans SC', sans-serif;
+  --app-font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', 'Cascadia Code',
+    Menlo, Consolas, 'Liberation Mono', monospace;
+  --app-font-features: 'cv02', 'cv03', 'cv04', 'cv11';
+
+  --app-fs-2xs: 11px;
+  --app-fs-xs: 12px;
+  --app-fs-sm: 13px;
+  --app-fs-md: 14px;
+  --app-fs-base: 15px;
+  --app-fs-lg: 16px;
+  --app-fs-xl: 20px;
+  --app-fs-2xl: 24px;
+  --app-fs-3xl: 30px;
+  --app-fs-display: 34px;
+
+  --app-lh-tight: 1.22;
+  --app-lh-snug: 1.45;
+  --app-lh-normal: 1.62;
+  --app-lh-relaxed: 1.88;
+
+  --app-tracking-tight: -0.02em;
+  --app-tracking-normal: 0;
+  --app-tracking-wide: 0.06em;
+
+  /* ---------------------------------------------------------------------- */
+  /* 间距：4px 基准                                                        */
+  /* ---------------------------------------------------------------------- */
+  --app-space-1: 4px;
+  --app-space-2: 8px;
+  --app-space-3: 12px;
+  --app-space-4: 16px;
+  --app-space-5: 20px;
+  --app-space-6: 24px;
+  --app-space-7: 32px;
+  --app-space-8: 40px;
+  --app-space-9: 48px;
+
+  /* ---------------------------------------------------------------------- */
+  /* 圆角：比上一版更饱满，玻璃面板用 16–20                                  */
+  /* ---------------------------------------------------------------------- */
+  --app-radius-xs: 5px;
+  --app-radius-sm: 8px;
+  --app-radius-md: 10px;
+  --app-radius-lg: 12px;
+  --app-radius-xl: 16px;
+  --app-radius-2xl: 20px;
+  --app-radius-pill: 999px;
+
+  /* ---------------------------------------------------------------------- */
+  /* 阴影：冷蓝调 + 品牌色辉光                                              */
+  /* ---------------------------------------------------------------------- */
+  --app-shadow-xs: 0 1px 2px rgba(15, 29, 46, 0.06);
+  --app-shadow-sm: 0 2px 6px -1px rgba(15, 29, 46, 0.06),
+    0 8px 24px -10px rgba(15, 29, 46, 0.1);
+  --app-shadow-md: 0 12px 32px -12px rgba(15, 29, 46, 0.18),
+    0 4px 12px -4px rgba(15, 29, 46, 0.08);
+  --app-shadow-lg: 0 32px 80px -24px rgba(15, 29, 46, 0.3),
+    0 12px 32px -12px rgba(15, 29, 46, 0.14);
+  --app-shadow-ring: 0 0 0 1px rgba(15, 29, 46, 0.05);
+  --app-shadow-float: 0 20px 50px -20px rgba(15, 29, 46, 0.24),
+    0 2px 8px -2px rgba(15, 29, 46, 0.06);
+
+  /* ---------------------------------------------------------------------- */
+  /* 动效                                                                   */
+  /* ---------------------------------------------------------------------- */
+  --app-duration-fast: 140ms;
+  --app-duration-base: 200ms;
+  --app-duration-slow: 320ms;
+  --app-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --app-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  /* ---------------------------------------------------------------------- */
+  /* 布局尺寸                                                               */
+  /* ---------------------------------------------------------------------- */
+  --app-header-height: 58px;
+  --app-sidebar-width: 252px;
+  --app-rail-width: 300px;
+  --app-content-max: 1500px;
+}
+
+/* ==========================================================================
+ * 深色主题 —— 午夜极光
+ * ========================================================================== */
+html.dark {
+  color-scheme: dark;
+
+  --app-gray-0: #050910;
+  --app-gray-25: #080e18;
+  --app-gray-50: #0b131f;
+  --app-gray-100: #0f1a28;
+  --app-gray-200: #152233;
+  --app-gray-300: #1e2f44;
+  --app-gray-400: #2e4359;
+  --app-gray-500: #4f6a84;
+  --app-gray-600: #7390aa;
+  --app-gray-700: #9bb4cc;
+  --app-gray-800: #c4d6e7;
+  --app-gray-900: #ecf4fc;
+
+  --app-canvas: #040810;
+  --app-bg: #070d16;
+  --app-surface-1: #0c1522;
+  --app-surface-2: #101b2b;
+  --app-surface-3: #162438;
+  --app-surface-inset: #09111c;
+  --app-surface-hover: #122033;
+  --app-surface-raised: #0f1927;
+
+  --app-glass: rgba(10, 18, 30, 0.62);
+  --app-glass-strong: rgba(12, 22, 36, 0.84);
+  --app-glass-border: rgba(148, 163, 184, 0.12);
+  --app-glass-blur: saturate(1.35) blur(20px);
+  /* 表格底部渐隐的遮罩色，和面板玻璃底色对齐 */
+  --app-table-veil: rgba(12, 22, 36, 0.92);
+
+  --app-aurora-teal: rgba(45, 212, 191, 0.16);
+  --app-aurora-cyan: rgba(56, 189, 248, 0.14);
+  --app-aurora-violet: rgba(139, 92, 246, 0.16);
+  --app-grid-line: rgba(148, 163, 184, 0.05);
+
+  --app-text-strong: #eef5fc;
+  --app-text: #c2d2e3;
+  --app-text-muted: #8ba0b8;
+  --app-text-faint: #607892;
+  --app-text-on-accent: #04141a;
+
+  --app-border-subtle: #1a293b;
+  --app-border: #253a52;
+  --app-border-strong: #39536e;
+
+  --app-accent: #2dd4bf;
+  --app-accent-hover: #5eead4;
+  --app-accent-active: #14b8a6;
+  --app-accent-strong: #99f6e4;
+  --app-accent-soft: rgba(45, 212, 191, 0.13);
+  --app-accent-softer: rgba(45, 212, 191, 0.06);
+  --app-accent-border: rgba(45, 212, 191, 0.3);
+  --app-accent-cyan: #38bdf8;
+  --app-accent-blue: #60a5fa;
+  --app-accent-violet: #a78bfa;
+  --app-accent-glow: rgba(45, 212, 191, 0.3);
+  --app-focus-ring: 0 0 0 4px rgba(45, 212, 191, 0.2);
+  --app-ring: 0 0 0 1px var(--app-accent), var(--app-focus-ring);
+
+  --app-brand-gradient: linear-gradient(135deg, #14b8a6 0%, #0ea5e9 56%, #8b5cf6 118%);
+  --app-brand-gradient-soft: linear-gradient(
+    135deg,
+    rgba(45, 212, 191, 0.18) 0%,
+    rgba(56, 189, 248, 0.14) 56%,
+    rgba(139, 92, 246, 0.14) 100%
+  );
+  --app-aurora-gradient: linear-gradient(
+    120deg,
+    #5eead4 0%,
+    #38bdf8 36%,
+    #60a5fa 68%,
+    #c4b5fd 100%
+  );
+  --app-accent-shadow: 0 12px 40px -14px rgba(45, 212, 191, 0.5);
+
+  --app-success: #4ade80;
+  --app-success-soft: rgba(74, 222, 128, 0.12);
+  --app-success-border: rgba(74, 222, 128, 0.26);
+  --app-success-text: #86efac;
+
+  --app-warning: #fbbf24;
+  --app-warning-soft: rgba(251, 191, 36, 0.12);
+  --app-warning-border: rgba(251, 191, 36, 0.26);
+  --app-warning-text: #fcd34d;
+
+  --app-danger: #f87171;
+  --app-danger-soft: rgba(248, 113, 113, 0.12);
+  --app-danger-border: rgba(248, 113, 113, 0.26);
+  --app-danger-text: #fca5a5;
+
+  --app-info: #7dd3fc;
+  --app-info-soft: rgba(125, 211, 252, 0.1);
+  --app-info-border: rgba(125, 211, 252, 0.22);
+  --app-info-text: #bae6fd;
+
+  --app-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --app-shadow-sm: 0 2px 8px -1px rgba(0, 0, 0, 0.55),
+    0 10px 30px -12px rgba(0, 0, 0, 0.6);
+  --app-shadow-md: 0 16px 40px -14px rgba(0, 0, 0, 0.72),
+    0 4px 14px -4px rgba(0, 0, 0, 0.5);
+  --app-shadow-lg: 0 40px 100px -30px rgba(0, 0, 0, 0.85),
+    0 16px 40px -16px rgba(0, 0, 0, 0.6);
+  --app-shadow-ring: 0 0 0 1px rgba(148, 163, 184, 0.08);
+  --app-shadow-float: 0 24px 60px -24px rgba(0, 0, 0, 0.8),
+    0 2px 10px -2px rgba(0, 0, 0, 0.5);
+
+}

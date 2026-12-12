@@ -1,0 +1,424 @@
+/* ==========================================================================
+ * 应用层：页面骨架样式、路由过渡、跨页面复用的原子类 —— 「极光 Aurora」
+ *
+ * 这一层放「多个页面长得一样」的结构，避免每个 view 复制一遍 head / toolbar /
+ * pagination 的 CSS。命名统一 ui- 前缀，业务语义的样式仍留在各自组件里。
+ * ========================================================================== */
+
+/* -------------------------------------------------------------------------- */
+/* 页面骨架                                                                    */
+/* -------------------------------------------------------------------------- */
+
+.ui-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-5);
+  min-width: 0;
+}
+
+.ui-page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--app-space-5);
+  flex-wrap: wrap;
+}
+
+.ui-page-head__text {
+  min-width: 0;
+  max-width: 72ch;
+}
+
+/* 小标签：一块极光渐变底，承担「页面属于哪个模块」的识别 */
+.ui-page-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 3px 10px 3px 8px;
+  border: 1px solid var(--app-accent-border);
+  border-radius: var(--app-radius-pill);
+  background: var(--app-brand-gradient-soft);
+  font-size: var(--app-fs-2xs);
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--app-accent-strong);
+}
+.ui-page-eyebrow::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--app-accent);
+  box-shadow: 0 0 0 3px var(--app-accent-glow);
+}
+
+.ui-page-title {
+  margin: 0;
+  font-size: clamp(23px, 2vw, 28px);
+  font-weight: 680;
+  letter-spacing: -0.028em;
+  line-height: 1.18;
+  color: var(--app-text-strong);
+}
+
+.ui-page-title--section {
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.018em;
+}
+
+.ui-page-desc {
+  margin: 9px 0 0;
+  font-size: var(--app-fs-md);
+  line-height: var(--app-lh-normal);
+  color: var(--app-text-muted);
+}
+
+.ui-page-actions,
+.ui-filter-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  flex-wrap: wrap;
+}
+
+/* 极光渐变文字：只给 hero 标题和极少数关键数字 */
+.ui-gradient-text {
+  background: var(--app-aurora-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 面板与分区                                                                  */
+/* -------------------------------------------------------------------------- */
+
+.ui-panel {
+  position: relative;
+  background: var(--app-glass-strong);
+  backdrop-filter: var(--app-glass-blur);
+  -webkit-backdrop-filter: var(--app-glass-blur);
+  border: 1px solid var(--app-glass-border);
+  border-radius: var(--app-radius-xl);
+  box-shadow: var(--app-shadow-float);
+  min-width: 0;
+}
+
+.ui-panel--flush {
+  padding: 0;
+}
+
+.ui-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-3);
+  padding: var(--app-space-4) var(--app-space-5);
+  border-bottom: 1px solid var(--app-border-subtle);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--app-accent) 3%, transparent),
+    transparent
+  );
+}
+
+.ui-panel-title {
+  font-size: var(--app-fs-base);
+  font-weight: 650;
+  letter-spacing: var(--app-tracking-tight);
+  color: var(--app-text-strong);
+}
+
+.ui-panel-body {
+  padding: var(--app-space-5);
+}
+
+.ui-section-title {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  font-size: var(--app-fs-2xs);
+  font-weight: 650;
+  letter-spacing: var(--app-tracking-wide);
+  text-transform: uppercase;
+  color: var(--app-text-faint);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 筛选与工具条                                                                */
+/* -------------------------------------------------------------------------- */
+
+.ui-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  flex-wrap: wrap;
+  padding: var(--app-space-3) var(--app-space-4);
+  background: var(--app-glass-strong);
+  backdrop-filter: var(--app-glass-blur);
+  border: 1px solid var(--app-border-subtle);
+  border-radius: var(--app-radius-xl);
+  box-shadow: var(--app-shadow-ring), var(--app-shadow-xs);
+}
+
+.ui-toolbar__spacer {
+  flex: 1;
+  min-width: var(--app-space-2);
+}
+
+.ui-filter-form {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.ui-filter-form .el-form-item {
+  margin: 0;
+  min-width: 0;
+}
+
+.ui-filter-control {
+  width: 220px;
+  max-width: 100%;
+}
+.ui-filter-control--sm {
+  width: 132px;
+}
+.ui-filter-control--md {
+  width: 190px;
+}
+.ui-filter-control--page {
+  width: 96px;
+}
+
+.ui-table-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-3);
+  flex-wrap: wrap;
+  font-size: var(--app-fs-xs);
+  color: var(--app-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 分页：独立使用时不再额外叠一层 padding，间距交给页面栅格的 gap */
+.ui-pagination {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0;
+}
+
+/* 表尾分页栏：贴在表格卡片底部，与表格之间一条细线 */
+.ui-pagination--tail {
+  padding: var(--app-space-3) var(--app-space-4);
+  border-top: 1px solid var(--app-border-subtle);
+  background: color-mix(in srgb, var(--app-surface-2) 50%, transparent);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 表格面板                                                                  */
+/* -------------------------------------------------------------------------- */
+
+/* 表格卡片：表格吃掉剩余高度，分页作为表尾栏贴在卡片底部 */
+.ui-table-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+/* 表格主体：底边即表格底边，底部渐隐遮罩钉在这里 */
+.ui-table-panel__body {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+/* 底部渐隐：表格内容被裁掉一半时不要硬切在卡片边上，提示「下面还有」 */
+.ui-table-panel__body::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 20px;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(to bottom, transparent, var(--app-table-veil));
+  transition: opacity var(--app-duration-fast) var(--app-ease);
+}
+.ui-table-panel__body.ui-table-panel--shadow::after {
+  opacity: 1;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 文本工具                                                                    */
+/* -------------------------------------------------------------------------- */
+
+.ui-mono {
+  font-family: var(--app-font-mono);
+  font-size: var(--app-fs-xs);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.ui-muted {
+  font-size: var(--app-fs-xs);
+  color: var(--app-text-muted);
+}
+
+.ui-summary {
+  display: block;
+  overflow: hidden;
+  font-size: var(--app-fs-sm);
+  color: var(--app-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 18px;
+  padding: 0 5px;
+  font-family: var(--app-font-sans);
+  font-size: var(--app-fs-2xs);
+  font-weight: 500;
+  color: var(--app-text-muted);
+  background: var(--app-surface-2);
+  border: 1px solid var(--app-border);
+  border-bottom-width: 2px;
+  border-radius: var(--app-radius-xs);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 键值对 / 详情                                                                */
+/* -------------------------------------------------------------------------- */
+
+.ui-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(88px, 114px) minmax(0, 1fr);
+  gap: 10px var(--app-space-3);
+  font-size: var(--app-fs-sm);
+}
+.ui-detail-grid b {
+  color: var(--app-text-muted);
+  font-weight: 500;
+}
+
+.ui-pair-grid {
+  display: grid;
+  grid-template-columns: minmax(100px, 132px) minmax(0, 1fr);
+  gap: var(--app-space-2);
+  padding: 9px 0;
+  border-bottom: 1px solid var(--app-border-subtle);
+  font-size: var(--app-fs-xs);
+}
+.ui-pair-grid:last-child {
+  border-bottom: none;
+}
+
+.ui-scroll-y {
+  max-height: min(280px, 34vh);
+  overflow-y: auto;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 状态点                                                                      */
+/* -------------------------------------------------------------------------- */
+
+.ui-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.ui-dot--pulse {
+  box-shadow: 0 0 0 0 currentColor;
+  animation: ui-dot-pulse 2s var(--app-ease) infinite;
+}
+
+@keyframes ui-dot-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 45%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 路由过渡                                                                    */
+/* -------------------------------------------------------------------------- */
+
+.route-fade-enter-active,
+.route-fade-leave-active {
+  transition: opacity var(--app-duration-base) var(--app-ease),
+    transform var(--app-duration-base) var(--app-ease),
+    filter var(--app-duration-base) var(--app-ease);
+}
+.route-fade-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+  filter: blur(2px);
+}
+.route-fade-leave-to {
+  opacity: 0;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 小屏适配                                                                     */
+/* -------------------------------------------------------------------------- */
+
+@media (max-width: 768px) {
+  .ui-page {
+    gap: var(--app-space-4);
+  }
+  .ui-filter-control,
+  .ui-filter-control--sm,
+  .ui-filter-control--md,
+  .ui-filter-control--page {
+    width: 100%;
+  }
+  .ui-page-head {
+    gap: var(--app-space-3);
+  }
+  .ui-page-actions {
+    width: 100%;
+  }
+  .ui-page-title {
+    font-size: var(--app-fs-xl);
+  }
+  .ui-toolbar {
+    padding: var(--app-space-2) var(--app-space-3);
+  }
+}
+
+/* 全站尊重「减少动态效果」 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
