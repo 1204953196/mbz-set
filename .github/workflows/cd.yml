@@ -1,79 +1,33 @@
 name: CD
 
+# 为什么不在 Actions 里构建镜像再让服务器 pull：
+# 这台服务器（腾讯云 1.9G 内存）到 ghcr.io 拉 3.35G 的 torch 层实测只有 ~9KB/s，
+# 11G 的后端镜像永远拉不完；而服务器上 pip/npm/HF 都有国内镜像，本地构建反而快。
+# 所以 CD 的职责变成：打 tag → 服务器拉代码（git 增量，几秒）→ 服务器本地构建 → 起容器。
+# BuildKit 层缓存留在服务器上，依赖和模型不变时重建只要几十秒。
+
 on:
   push:
     tags: ["v*"]
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: cd-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  REGISTRY: ghcr.io
-  IMAGE_BASE: ${{ github.repository }}
-
 jobs:
-  build-push:
-    name: Build & push images
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      matrix:
-        include:
-          - name: mbz-back
-            context: mbz-back
-          - name: mbz-front
-            context: mbz-front
-          - name: mbz-back-front
-            context: mbz-back-front
-          - name: mbz-milvus
-            context: milvus-lite
-    steps:
-      - uses: actions/checkout@v4
-
-      # 后端镜像含 torch + sentence-transformers，构建峰值十几个 G；
-      # runner 默认盘不够用时会以 "no space left on device" 失败，先清掉用不到的工具链。
-      - name: Free disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
-          sudo docker image prune -af || true
-          df -h /
-
-      - uses: docker/setup-buildx-action@v3
-
-      - name: Login to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build & push
-        uses: docker/build-push-action@v6
-        with:
-          context: ${{ matrix.context }}
-          push: true
-          tags: |
-            ${{ env.REGISTRY }}/${{ env.IMAGE_BASE }}/${{ matrix.name }}:${{ github.ref_name }}
-            ${{ env.REGISTRY }}/${{ env.IMAGE_BASE }}/${{ matrix.name }}:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
   deploy:
     name: Deploy to server
-    needs: build-push
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 150
     environment: production
     steps:
       - uses: actions/checkout@v4
 
       # 编排文件以仓库为准推到 /opt/mbz。服务器上的 compose.override.yml 是本地构建用的
-      # （build 上下文指向 ./repo/*），不在这里覆盖，restart 时仍按 override 生效。
+      # （build 上下文指向 ./repo/*），不在这里覆盖。
       - name: Sync docker-compose.yml
         uses: appleboy/scp-action@v0.1.7
         with:
@@ -84,28 +38,26 @@ jobs:
           target: /opt/mbz
           overwrite: true
 
-      - name: SSH deploy
+      - name: SSH deploy (build on server)
         uses: appleboy/ssh-action@v1.2.0
         env:
-          # 优先用专门的拉取令牌；没配就退回本次运行的 GITHUB_TOKEN（有效期随 job，够一次发版用）。
-          GHCR_USER: ${{ secrets.GHCR_USER || github.actor }}
-          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
           MBZ_TAG: ${{ github.ref_name }}
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
-          envs: GHCR_USER,GHCR_TOKEN,MBZ_TAG
+          envs: MBZ_TAG
+          # 首次构建要下 torch 和 embedding 模型，给足时间（默认只有 10 分钟）。
+          command_timeout: 100m
           script: |
             set -e
             cd /opt/mbz
+            export MBZ_TAG="$MBZ_TAG"
             REPO="ghcr.io/${{ github.repository }}"
 
-            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-
             # 只保留「正在被容器使用」的镜像。服务器盘 49G、后端镜像 11G，
-            # 同时留着历史版本会在 pull 新镜像时把磁盘写满（旧标签在 GHCR 上还在，
-            # 回滚时 MBZ_TAG=旧版本 docker compose pull && up -d 就能拉回来）。
+            # 同时留着历史版本会在构建新镜像时把磁盘写满（旧版本随时可以用
+            # MBZ_TAG=旧 tag 重新构建/回滚）。
             prune_unused() {
               used_ids=$(docker ps -aq | xargs -r docker inspect -f '{{.Image}}' 2>/dev/null | sort -u || true)
               for svc in mbz-back mbz-front mbz-back-front mbz-milvus; do
@@ -119,10 +71,17 @@ jobs:
               docker image prune -f
             }
 
-            # 先腾地方：新镜像要落盘，磁盘只有 ~20G 余量。
+            echo "== 同步源码到 $MBZ_TAG =="
+            git -C repo fetch --force --tags origin
+            git -C repo checkout --force "$MBZ_TAG"
+            git -C repo describe --tags
+
             prune_unused
-            docker compose pull
+
+            echo "== 构建镜像（本地构建，国内镜像源 + BuildKit 缓存）=="
+            docker compose build
+
+            echo "== 上线 =="
             docker compose up -d
-            # 旧容器被替换后，它们用的镜像才真正空闲下来，再清一次。
             prune_unused
             docker compose ps

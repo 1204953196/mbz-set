@@ -7,11 +7,13 @@
   - `mbz-front`：vitest + 构建
   - `mbz-back-front`：构建
 - **CD**（`.github/workflows/cd.yml`）：打 tag `v*`（如 `v0.1.0`）时触发
-  1. 构建四个 Docker 镜像（`mbz-back` / `mbz-front` / `mbz-back-front` / `mbz-milvus`）
-     并推送到 GHCR（带版本号与 `latest` 标签）
-  2. 把仓库里的 `docker-compose.yml` 同步到 `/opt/mbz`（编排以仓库为准）
-  3. SSH 登录服务器：清理没在用的旧镜像 → `docker compose pull && docker compose up -d`
-     → 再清一次（服务器盘 49G，一个后端镜像 11G，留历史版本会把盘写满）
+  1. 把仓库里的 `docker-compose.yml` 同步到 `/opt/mbz`（编排以仓库为准）
+  2. SSH 登录服务器：`git fetch` + `checkout <tag>` → 清掉没在用的旧镜像
+     → `docker compose build` → `docker compose up -d`
+  3. **镜像在服务器上本地构建，不走 GHCR 拉取**：这台服务器到 ghcr.io 拉
+     3.35G 的 torch 层实测只有 ~9KB/s，11G 后端镜像拉不完；而服务器上
+     pip/npm/HF 都走国内镜像，本地构建更快。BuildKit 层缓存留在服务器，
+     依赖和模型不变时重建只要几十秒（首次构建要下 torch + 模型，约 30~40 分钟）。
 
 ## 一次性准备
 
@@ -31,8 +33,8 @@ type $env:USERPROFILE\.ssh\mbz_deploy.pub | ssh root@119.91.121.85 "mkdir -p ~/.
 | `SERVER_HOST` | 服务器 IP |
 | `SERVER_USER` | `root` |
 | `SERVER_SSH_KEY` | `mbz_deploy`（**私钥**文件的全部内容） |
-| `GHCR_USER` | 可选，默认用触发者的 GitHub 用户名 |
-| `GHCR_TOKEN` | 可选，默认用本次运行的 `GITHUB_TOKEN`（有效期随 job，够一次发版拉镜像用）；想用长期令牌再单独配一个带 `read:packages` 的 PAT |
+
+（CD 不再从 GHCR 拉镜像，所以不需要 `GHCR_USER` / `GHCR_TOKEN`。）
 
 ### 3. 服务器准备（root@服务器）
 
@@ -40,7 +42,41 @@ type $env:USERPROFILE\.ssh\mbz_deploy.pub | ssh root@119.91.121.85 "mkdir -p ~/.
 # 安装 docker（含 compose 插件），已装可跳过
 curl -fsSL https://get.docker.com | bash
 mkdir -p /opt/mbz
-# 把仓库根目录的 docker-compose.yml 拷到 /opt/mbz/docker-compose.yml
+# CD 会在 /opt/mbz/repo 里 checkout tag 再本地构建，所以这里要有仓库克隆
+git clone https://github.com/1204953196/mbz-set.git /opt/mbz/repo
+```
+
+`/opt/mbz/compose.override.yml` 负责把构建上下文指到 `./repo/*`（这份是服务器专用，
+CD 不会覆盖它）：
+
+```yaml
+services:
+  milvus:
+    build: ./repo/milvus-lite
+  mbz-back:
+    build: ./repo/mbz-back
+  mbz-front:
+    build: ./repo/mbz-front
+  mbz-back-front:
+    build: ./repo/mbz-back-front
+  mbz-practice-worker:
+    image: ghcr.io/${GHCR_REPO:-OWNER/mbz-set}/mbz-back:${MBZ_TAG:-latest}
+    container_name: mbz-practice-worker
+    restart: unless-stopped
+    command: ["python", "-m", "api.practice_worker"]
+    env_file: .env
+    environment:
+      - MYSQL_HOST=${MYSQL_HOST:-mysql}
+      - KB_VECTOR_STORE=${KB_VECTOR_STORE:-milvus}
+      - MILVUS_URI=${MILVUS_URI:-http://milvus:19530}
+      - MILVUS_TIMEOUT=${MILVUS_TIMEOUT:-60}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      milvus:
+        condition: service_healthy
 ```
 
 在 `/opt/mbz/.env` 写入后端配置（参考 `mbz-back/.env.example`）：
@@ -67,17 +103,18 @@ SEED_ON_STARTUP=true
 ## 发布
 
 ```powershell
-git tag v0.1.0
-git push origin main --tags
+git tag -a v0.1.1 -m "发版说明"
+git push origin v0.1.1
 ```
 
-流水线会自动构建镜像并部署到服务器。回滚：在服务器 `/opt/mbz` 下执行
+流水线会自动同步代码、在服务器上构建并 `up -d`。回滚：在服务器 `/opt/mbz` 下执行
 
 ```bash
-MBZ_TAG=v上一个版本 docker compose pull && MBZ_TAG=v上一个版本 docker compose up -d
+git -C repo checkout --force v上一个版本
+MBZ_TAG=v上一个版本 docker compose build && MBZ_TAG=v上一个版本 docker compose up -d
 ```
 
-（旧镜像在发版后会被清掉，所以回滚要带 `pull`；GHCR 上的历史 tag 不会被删。）
+（发版后旧镜像会被清掉，所以回滚要重新 build 一次。）
 
 ## 端口约定
 
@@ -89,7 +126,9 @@ MBZ_TAG=v上一个版本 docker compose pull && MBZ_TAG=v上一个版本 docker 
 ## 注意
 
 - 服务器密码只用于第一次下发公钥，后续一律走 SSH 密钥；切勿把密码写进任何仓库文件。
-- GHCR 镜像默认私有，服务器拉取需要 `GHCR_TOKEN`；若仓库公开可省略。
+- 镜像不再推 GHCR 也不再从 GHCR 拉：ghcr.io 到这台服务器的带宽实测只有 ~9KB/s，
+  11G 的后端镜像永远拉不完。历史上推过的那批 GHCR 包可以在 GitHub 包设置里删掉，
+  避免占私有包存储额度。
 - 前端构建期的 `VITE_API_BASE` 默认 `/api/v1`（与 nginx 反代路径匹配），如需覆盖可在 Dockerfile build 阶段加 `ARG/ENV`。
 
 ## 向量库（Milvus Lite）
