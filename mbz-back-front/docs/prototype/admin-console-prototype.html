@@ -1,0 +1,1656 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>码帮智 · 后台管理系统 · 前端优化原型 v1</title>
+<style>
+/* ==========================================================================
+ * 原型令牌 —— 数值取自 src/styles/tokens.css（浅色 / 深色两套），不另造色板
+ * ========================================================================== */
+@font-face{font-family:'Inter';font-style:normal;font-weight:100 900;font-display:swap;src:url('../../src/assets/fonts/inter-latin-var.woff2') format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C1,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;}
+@font-face{font-family:'Inter';font-style:normal;font-weight:100 900;font-display:swap;src:url('../../src/assets/fonts/inter-latin-ext-var.woff2') format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;}
+
+:root{
+  color-scheme: light;
+  --app-gray-0:#ffffff;--app-gray-25:#fbfdff;--app-gray-50:#f6f9fd;--app-gray-100:#eff4fa;--app-gray-200:#e3ebf4;--app-gray-300:#d0dcea;--app-gray-400:#a3b5c9;--app-gray-500:#768ca4;--app-gray-600:#556b83;--app-gray-700:#3a4e64;--app-gray-800:#223447;--app-gray-900:#0f1d2e;
+  --app-canvas:#e9eff7;--app-bg:#eef3f9;--app-surface-1:#ffffff;--app-surface-2:#f7fafd;--app-surface-3:#eaf1f8;--app-surface-inset:#f8fbfe;--app-surface-hover:#f1f7fc;--app-surface-raised:#ffffff;
+  --app-glass:rgba(255,255,255,.72);--app-glass-strong:rgba(255,255,255,.9);--app-glass-border:rgba(255,255,255,.7);--app-glass-blur:saturate(1.5) blur(18px);--app-table-veil:rgba(255,255,255,.92);
+  --app-aurora-teal:rgba(13,148,136,.16);--app-aurora-cyan:rgba(2,132,199,.13);--app-aurora-violet:rgba(109,92,231,.11);--app-grid-line:rgba(15,29,46,.032);
+  --app-text-strong:#0b1826;--app-text:#24384c;--app-text-muted:#566d85;--app-text-faint:#8398ad;--app-text-on-accent:#ffffff;
+  --app-border-subtle:#e1eaf3;--app-border:#cddbe8;--app-border-strong:#b1c4d5;
+  --app-accent:#0f766e;--app-accent-hover:#0b635c;--app-accent-active:#08524c;--app-accent-strong:#0b5f59;--app-accent-soft:#e2f4f2;--app-accent-softer:#eef9f7;--app-accent-border:#aad9d4;--app-accent-cyan:#0e7490;--app-accent-blue:#0369a1;--app-accent-violet:#6d5ce7;--app-accent-glow:rgba(13,148,136,.24);--app-focus-ring:0 0 0 4px rgba(13,148,136,.14);
+  --app-brand-gradient:linear-gradient(135deg,#0f766e 0%,#0e7490 52%,#0369a1 100%);
+  --app-brand-gradient-soft:linear-gradient(135deg,rgba(15,118,110,.14) 0%,rgba(14,116,144,.1) 52%,rgba(3,105,161,.08) 100%);
+  --app-aurora-gradient:linear-gradient(120deg,#0f766e 0%,#0e7490 34%,#0369a1 68%,#6d5ce7 100%);
+  --app-accent-shadow:0 10px 30px -12px rgba(13,148,136,.42);
+  --app-success:#0f8a4b;--app-success-soft:#e6f6ed;--app-success-border:#b8e2c9;--app-success-text:#0b6b3a;
+  --app-warning:#b45d0a;--app-warning-soft:#fdf2e3;--app-warning-border:#f0d3a3;--app-warning-text:#914a06;
+  --app-danger:#c0342a;--app-danger-soft:#fdecea;--app-danger-border:#f2c5c0;--app-danger-text:#9d261d;
+  --app-info:#405a75;--app-info-soft:#edf3f9;--app-info-border:#ccdae8;--app-info-text:#334c64;
+  --app-font-sans:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','HarmonyOS Sans SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',sans-serif;
+  --app-font-mono:ui-monospace,'SF Mono','JetBrains Mono','Cascadia Code',Menlo,Consolas,monospace;
+  --app-space-1:4px;--app-space-2:8px;--app-space-3:12px;--app-space-4:16px;--app-space-5:20px;--app-space-6:24px;--app-space-7:32px;--app-space-8:40px;--app-space-9:48px;
+  --app-radius-xs:5px;--app-radius-sm:8px;--app-radius-md:10px;--app-radius-lg:12px;--app-radius-xl:16px;--app-radius-2xl:20px;--app-radius-pill:999px;
+  --app-shadow-xs:0 1px 2px rgba(15,29,46,.06);--app-shadow-sm:0 2px 6px -1px rgba(15,29,46,.06),0 8px 24px -10px rgba(15,29,46,.1);
+  --app-shadow-md:0 12px 32px -12px rgba(15,29,46,.18),0 4px 12px -4px rgba(15,29,46,.08);
+  --app-shadow-lg:0 32px 80px -24px rgba(15,29,46,.3),0 12px 32px -12px rgba(15,29,46,.14);
+  --app-shadow-ring:0 0 0 1px rgba(15,29,46,.05);--app-shadow-float:0 20px 50px -20px rgba(15,29,46,.24),0 2px 8px -2px rgba(15,29,46,.06);
+  --app-duration-fast:140ms;--app-duration-base:200ms;--app-duration-slow:320ms;--app-ease:cubic-bezier(.2,.7,.2,1);
+}
+html.dark{
+  color-scheme:dark;
+  --app-gray-0:#050910;--app-gray-25:#080e18;--app-gray-50:#0b131f;--app-gray-100:#0f1a28;--app-gray-200:#152233;--app-gray-300:#1e2f44;--app-gray-400:#2e4359;--app-gray-500:#4f6a84;--app-gray-600:#7390aa;--app-gray-700:#9bb4cc;--app-gray-800:#c4d6e7;--app-gray-900:#ecf4fc;
+  --app-canvas:#040810;--app-bg:#070d16;--app-surface-1:#0c1522;--app-surface-2:#101b2b;--app-surface-3:#162438;--app-surface-inset:#09111c;--app-surface-hover:#122033;--app-surface-raised:#0f1927;
+  --app-glass:rgba(10,18,30,.62);--app-glass-strong:rgba(12,22,36,.84);--app-glass-border:rgba(148,163,184,.12);--app-glass-blur:saturate(1.35) blur(20px);--app-table-veil:rgba(12,22,36,.92);
+  --app-aurora-teal:rgba(45,212,191,.16);--app-aurora-cyan:rgba(56,189,248,.14);--app-aurora-violet:rgba(139,92,246,.16);--app-grid-line:rgba(148,163,184,.05);
+  --app-text-strong:#eef5fc;--app-text:#c2d2e3;--app-text-muted:#8ba0b8;--app-text-faint:#607892;--app-text-on-accent:#04141a;
+  --app-border-subtle:#1a293b;--app-border:#253a52;--app-border-strong:#39536e;
+  --app-accent:#2dd4bf;--app-accent-hover:#5eead4;--app-accent-active:#14b8a6;--app-accent-strong:#99f6e4;--app-accent-soft:rgba(45,212,191,.13);--app-accent-softer:rgba(45,212,191,.06);--app-accent-border:rgba(45,212,191,.3);--app-accent-cyan:#38bdf8;--app-accent-blue:#60a5fa;--app-accent-violet:#a78bfa;--app-accent-glow:rgba(45,212,191,.3);--app-focus-ring:0 0 0 4px rgba(45,212,191,.2);
+  --app-brand-gradient:linear-gradient(135deg,#14b8a6 0%,#0ea5e9 56%,#8b5cf6 118%);
+  --app-brand-gradient-soft:linear-gradient(135deg,rgba(45,212,191,.18) 0%,rgba(56,189,248,.14) 56%,rgba(139,92,246,.14) 100%);
+  --app-aurora-gradient:linear-gradient(120deg,#5eead4 0%,#38bdf8 36%,#60a5fa 68%,#c4b5fd 100%);
+  --app-accent-shadow:0 12px 40px -14px rgba(45,212,191,.5);
+  --app-success:#4ade80;--app-success-soft:rgba(74,222,128,.12);--app-success-border:rgba(74,222,128,.26);--app-success-text:#86efac;
+  --app-warning:#fbbf24;--app-warning-soft:rgba(251,191,36,.12);--app-warning-border:rgba(251,191,36,.26);--app-warning-text:#fcd34d;
+  --app-danger:#f87171;--app-danger-soft:rgba(248,113,113,.12);--app-danger-border:rgba(248,113,113,.26);--app-danger-text:#fca5a5;
+  --app-info:#7dd3fc;--app-info-soft:rgba(125,211,252,.1);--app-info-border:rgba(125,211,252,.22);--app-info-text:#bae6fd;
+  --app-shadow-xs:0 1px 2px rgba(0,0,0,.5);--app-shadow-sm:0 2px 8px -1px rgba(0,0,0,.55),0 10px 30px -12px rgba(0,0,0,.6);
+  --app-shadow-md:0 16px 40px -14px rgba(0,0,0,.72),0 4px 14px -4px rgba(0,0,0,.5);
+  --app-shadow-lg:0 40px 100px -30px rgba(0,0,0,.85),0 16px 40px -16px rgba(0,0,0,.6);
+  --app-shadow-ring:0 0 0 1px rgba(148,163,184,.08);--app-shadow-float:0 24px 60px -24px rgba(0,0,0,.8),0 2px 10px -2px rgba(0,0,0,.5);
+}
+
+/* ==========================================================================
+ * 原型骨架
+ * ========================================================================== */
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;}
+body{font-family:var(--app-font-sans);font-size:14px;line-height:1.62;color:var(--app-text);background:var(--app-bg);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;overflow:hidden;}
+button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit;}
+button{background:none;border:none;cursor:pointer;}
+a{color:inherit;text-decoration:none;}
+::-webkit-scrollbar{width:9px;height:9px;}
+::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--app-border-strong) 50%,transparent);border:3px solid transparent;background-clip:content-box;border-radius:999px;}
+
+.app{position:relative;isolation:isolate;height:100vh;display:flex;flex-direction:column;overflow:hidden;background:var(--app-bg);}
+.app::before{content:'';position:absolute;inset:-25%;z-index:-2;background:radial-gradient(36% 30% at 18% 6%,var(--app-aurora-teal) 0%,transparent 68%),radial-gradient(32% 28% at 84% 2%,var(--app-aurora-cyan) 0%,transparent 66%),radial-gradient(44% 38% at 72% 104%,var(--app-aurora-violet) 0%,transparent 70%);filter:blur(12px);pointer-events:none;}
+.app::after{content:'';position:absolute;inset:0;z-index:-1;background-image:linear-gradient(var(--app-grid-line) 1px,transparent 1px),linear-gradient(90deg,var(--app-grid-line) 1px,transparent 1px);background-size:52px 52px;mask-image:radial-gradient(78% 62% at 50% 0%,#000 8%,transparent 92%);pointer-events:none;}
+
+/* ---- 顶栏（新增） ---- */
+.topbar{position:relative;z-index:20;display:flex;align-items:center;gap:var(--app-space-4);height:58px;padding:0 var(--app-space-5);border-bottom:1px solid var(--app-border-subtle);background:var(--app-glass);backdrop-filter:var(--app-glass-blur);-webkit-backdrop-filter:var(--app-glass-blur);flex-shrink:0;}
+.brand{display:flex;align-items:center;gap:10px;flex-shrink:0;}
+.brand__mark{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9px;background:var(--app-brand-gradient);color:var(--app-text-on-accent);font-size:13px;font-weight:800;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 4px 12px -6px var(--app-accent-glow);}
+.brand__name{font-size:13.5px;font-weight:680;color:var(--app-text-strong);letter-spacing:-.01em;white-space:nowrap;}
+.brand__sub{font-size:11px;color:var(--app-text-faint);white-space:nowrap;}
+
+.crumb{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--app-text-faint);min-width:0;}
+.crumb b{font-weight:600;color:var(--app-text-muted);}
+.crumb span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+
+.searchbox{position:relative;display:flex;align-items:center;gap:8px;width:min(340px,26vw);height:32px;padding:0 10px;border:1px solid var(--app-border);border-radius:var(--app-radius-md);background:var(--app-surface-1);color:var(--app-text-faint);transition:border-color var(--app-duration-fast) var(--app-ease);}
+.searchbox input{flex:1;min-width:0;border:none;outline:none;background:none;font-size:12.5px;color:var(--app-text);}
+.searchbox input::placeholder{color:var(--app-text-faint);}
+.kbd{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:18px;padding:0 5px;border:1px solid var(--app-border);border-bottom-width:2px;border-radius:var(--app-radius-xs);background:var(--app-surface-2);font-size:11px;color:var(--app-text-muted);}
+
+.topbar__spacer{flex:1;min-width:8px;}
+.topbar__tools{display:flex;align-items:center;gap:6px;flex-shrink:0;}
+.iconbtn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:var(--app-radius-md);color:var(--app-text-muted);transition:background var(--app-duration-fast) var(--app-ease),color var(--app-duration-fast) var(--app-ease);}
+.iconbtn:hover{background:var(--app-surface-hover);color:var(--app-text-strong);}
+.iconbtn__dot{position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--app-danger);border:2px solid var(--app-surface-1);}
+.avatar{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:var(--app-brand-gradient);color:var(--app-text-on-accent);font-size:12px;font-weight:700;}
+
+/* ---- 主体 ---- */
+.body{flex:1;min-height:0;display:flex;}
+
+/* ---- 侧栏 ---- */
+.side{display:flex;flex-direction:column;width:244px;flex-shrink:0;margin:14px 0 14px 14px;border:1px solid var(--app-glass-border);border-radius:var(--app-radius-2xl);background:linear-gradient(170deg,color-mix(in srgb,var(--app-accent) 6%,transparent) 0%,transparent 190px),var(--app-glass-strong);backdrop-filter:var(--app-glass-blur);-webkit-backdrop-filter:var(--app-glass-blur);box-shadow:var(--app-shadow-float);overflow:hidden;}
+.side__nav{flex:1;min-height:0;overflow-y:auto;padding:6px 10px 10px;}
+.side__group{padding:14px 10px 6px;font-size:10.5px;font-weight:650;letter-spacing:.09em;text-transform:uppercase;color:var(--app-text-faint);}
+.navitem{display:flex;align-items:center;gap:9px;width:100%;padding:7px 10px;margin-bottom:1px;border-radius:var(--app-radius-md);font-size:13px;color:var(--app-text-muted);text-align:left;transition:background var(--app-duration-fast) var(--app-ease),color var(--app-duration-fast) var(--app-ease);}
+.navitem:hover{background:var(--app-surface-hover);color:var(--app-text-strong);}
+.navitem.is-active{background:var(--app-brand-gradient-soft);color:var(--app-accent-strong);font-weight:620;box-shadow:inset 0 0 0 1px var(--app-accent-border);}
+.navitem__ico{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;flex-shrink:0;opacity:.9;}
+.navitem__label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.navitem__badge{flex-shrink:0;min-width:19px;height:18px;padding:0 6px;border-radius:var(--app-radius-pill);background:var(--app-danger-soft);border:1px solid var(--app-danger-border);font-size:10.5px;font-weight:700;color:var(--app-danger-text);display:inline-flex;align-items:center;justify-content:center;}
+.navitem__badge--warn{background:var(--app-warning-soft);border-color:var(--app-warning-border);color:var(--app-warning-text);}
+.side__foot{flex-shrink:0;display:flex;flex-direction:column;gap:8px;padding:12px;border-top:1px solid var(--app-border-subtle);background:color-mix(in srgb,var(--app-surface-2) 55%,transparent);}
+.acct{display:flex;align-items:center;gap:9px;min-width:0;}
+.acct__meta{display:flex;flex-direction:column;min-width:0;line-height:1.35;}
+.acct__name{font-size:12px;font-weight:600;color:var(--app-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.acct__role{font-size:11px;color:var(--app-text-faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+/* ---- 工作区 ---- */
+.workspace{flex:1;min-width:0;min-height:0;overflow-y:auto;padding:20px 24px 32px;}
+.screen{display:none;max-width:1500px;margin:0 auto;}
+.screen.is-on{display:block;}
+/* ---- 追加：原型补充样式 ---- */
+.app.is-login .topbar,
+.app.is-login .side,
+.app.is-login .workspace > .screen:not(#screen-login){display:none;}
+.navitem .pill{height:17px;padding:0 6px;font-size:10px;}
+.navitem .pill::before{display:none;}
+.stack{display:flex;flex-direction:column;gap:16px;}
+.panel__scroll{max-height:430px;overflow-y:auto;}
+.distbar{display:flex;height:8px;border-radius:999px;overflow:hidden;background:var(--app-surface-3);}
+.distbar i{display:block;height:100%;}
+.distlegend{display:flex;flex-wrap:wrap;gap:14px;font-size:11px;}
+.distlegend span{display:inline-flex;align-items:center;gap:5px;color:var(--app-text-muted);}
+.distlegend i{width:8px;height:8px;border-radius:2px;}
+.quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;}
+.quick button{display:flex;flex-direction:column;gap:2px;padding:12px;border:1px solid var(--app-border-subtle);border-radius:var(--app-radius-lg);background:var(--app-surface-2);text-align:left;transition:all var(--app-duration-fast) var(--app-ease);}
+.quick button:hover{border-color:var(--app-accent-border);background:var(--app-accent-softer);}
+.quick b{font-size:12.5px;font-weight:620;color:var(--app-text-strong);}
+.quick span{font-size:11px;color:var(--app-text-faint);}
+.hero{position:relative;overflow:hidden;padding:22px 26px;border-radius:var(--app-radius-2xl);border:1px solid var(--app-glass-border);background:var(--app-brand-gradient-soft),var(--app-glass-strong);backdrop-filter:var(--app-glass-blur);box-shadow:var(--app-shadow-float);}
+.hero__row{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;}
+.hero__title{font-size:27px;font-weight:700;letter-spacing:-.03em;color:var(--app-text-strong);}
+.hero__title em{font-style:normal;background:var(--app-aurora-gradient);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;}
+.hero__desc{margin-top:8px;font-size:13px;color:var(--app-text-muted);}
+.hero__aside{display:flex;gap:22px;}
+@media(max-width:900px){.quick{grid-template-columns:repeat(2,minmax(0,1fr));}.grid--4{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:680px){.grid--4{grid-template-columns:minmax(0,1fr);}.quick{grid-template-columns:minmax(0,1fr);}.hero__aside{gap:14px;}}
+
+
+/* ---- 页面骨架 ---- */
+.ui-page{display:flex;flex-direction:column;gap:18px;}
+.phead{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;flex-wrap:wrap;}
+.eyebrow{display:inline-flex;align-items:center;gap:6px;margin-bottom:9px;padding:3px 10px 3px 8px;border:1px solid var(--app-accent-border);border-radius:var(--app-radius-pill);background:var(--app-brand-gradient-soft);font-size:10.5px;font-weight:650;letter-spacing:.1em;text-transform:uppercase;color:var(--app-accent-strong);}
+.eyebrow::before{content:'';width:5px;height:5px;border-radius:50%;background:var(--app-accent);box-shadow:0 0 0 3px var(--app-accent-glow);}
+.ptitle{margin:0;font-size:25px;font-weight:680;letter-spacing:-.028em;line-height:1.18;color:var(--app-text-strong);}
+.pdesc{margin:8px 0 0;font-size:13.5px;color:var(--app-text-muted);max-width:76ch;}
+.phead__actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 13px;border:1px solid var(--app-border);border-radius:var(--app-radius-md);background:var(--app-surface-1);font-size:13px;color:var(--app-text);white-space:nowrap;transition:all var(--app-duration-fast) var(--app-ease);}
+.btn:hover{border-color:var(--app-border-strong);background:var(--app-surface-hover);}
+.btn--primary{border-color:transparent;background:var(--app-brand-gradient);color:var(--app-text-on-accent);font-weight:600;box-shadow:0 6px 16px -8px var(--app-accent-glow);}
+.btn--primary:hover{filter:brightness(1.06);}
+.btn--ghost{border-color:transparent;background:transparent;color:var(--app-text-muted);}
+.btn--danger{border-color:var(--app-danger-border);background:var(--app-danger-soft);color:var(--app-danger-text);}
+.btn--sm{height:26px;padding:0 9px;font-size:12px;}
+.btn--link{height:auto;padding:0;border:none;background:none;color:var(--app-accent);font-size:12.5px;}
+.btn--link:hover{text-decoration:underline;}
+
+/* ---- 面板 ---- */
+.panel{position:relative;background:var(--app-glass-strong);backdrop-filter:var(--app-glass-blur);-webkit-backdrop-filter:var(--app-glass-blur);border:1px solid var(--app-glass-border);border-radius:var(--app-radius-xl);box-shadow:var(--app-shadow-float);min-width:0;}
+.panel--flush{padding:0;}
+.panel__head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--app-border-subtle);background:linear-gradient(180deg,color-mix(in srgb,var(--app-accent) 3%,transparent),transparent);}
+.panel__title{font-size:14px;font-weight:650;letter-spacing:-.01em;color:var(--app-text-strong);}
+.panel__hint{font-size:11.5px;color:var(--app-text-faint);}
+.panel__body{padding:18px;}
+.panel__foot{padding:11px 16px;border-top:1px solid var(--app-border-subtle);background:color-mix(in srgb,var(--app-surface-2) 50%,transparent);}
+
+.grid{display:grid;gap:16px;}
+.grid--4{grid-template-columns:repeat(4,minmax(0,1fr));}
+.grid--3{grid-template-columns:repeat(3,minmax(0,1fr));}
+.grid--2{grid-template-columns:repeat(2,minmax(0,1fr));}
+.grid--21{grid-template-columns:minmax(0,1.62fr) minmax(0,1fr);}
+@media(max-width:1240px){.grid--4{grid-template-columns:repeat(2,minmax(0,1fr));}.grid--3,.grid--2,.grid--21{grid-template-columns:minmax(0,1fr);}}
+
+/* ---- KPI ---- */
+.kpi{position:relative;overflow:hidden;padding:16px 18px;border:1px solid var(--app-glass-border);border-radius:var(--app-radius-xl);background:var(--app-glass-strong);backdrop-filter:var(--app-glass-blur);-webkit-backdrop-filter:var(--app-glass-blur);box-shadow:var(--app-shadow-ring),var(--app-shadow-xs);}
+.kpi::after{content:'';position:absolute;right:-30px;top:-34px;width:104px;height:104px;border-radius:50%;background:var(--app-brand-gradient-soft);}
+.kpi__label{position:relative;z-index:1;display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--app-text-muted);}
+.kpi__value{position:relative;z-index:1;margin-top:6px;font-size:29px;font-weight:680;letter-spacing:-.03em;line-height:1.1;color:var(--app-text-strong);}
+.kpi__value small{font-size:13px;font-weight:600;color:var(--app-text-faint);margin-left:3px;}
+.kpi__foot{position:relative;z-index:1;margin-top:7px;font-size:11.5px;color:var(--app-text-faint);display:flex;align-items:center;gap:5px;}
+.kpi__foot b{font-weight:650;color:var(--app-text-muted);}
+
+/* ---- 状态药丸 ---- */
+.pill{display:inline-flex;align-items:center;gap:5px;height:21px;padding:0 9px;border-radius:var(--app-radius-pill);border:1px solid; font-size:11.5px;font-weight:600;white-space:nowrap;}
+.pill::before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor;}
+.pill--ok{background:var(--app-success-soft);border-color:var(--app-success-border);color:var(--app-success-text);}
+.pill--warn{background:var(--app-warning-soft);border-color:var(--app-warning-border);color:var(--app-warning-text);}
+.pill--danger{background:var(--app-danger-soft);border-color:var(--app-danger-border);color:var(--app-danger-text);}
+.pill--info{background:var(--app-info-soft);border-color:var(--app-info-border);color:var(--app-info-text);}
+.pill--accent{background:var(--app-accent-soft);border-color:var(--app-accent-border);color:var(--app-accent-strong);}
+.pill--mute{background:var(--app-surface-2);border-color:var(--app-border);color:var(--app-text-muted);}
+
+.tag{display:inline-flex;align-items:center;height:19px;padding:0 7px;border-radius:var(--app-radius-xs);background:var(--app-surface-3);border:1px solid var(--app-border-subtle);font-size:11px;color:var(--app-text-muted);font-family:var(--app-font-mono);}
+.tag--pdf{background:#fdecea;border-color:#f2c5c0;color:#9d261d;}
+.tag--md{background:var(--app-accent-soft);border-color:var(--app-accent-border);color:var(--app-accent-strong);}
+.tag--txt{background:var(--app-info-soft);border-color:var(--app-info-border);color:var(--app-info-text);}
+
+/* ---- 表格 ---- */
+.tablewrap{overflow-x:auto;}
+table.tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;}
+table.tbl th{position:sticky;top:0;z-index:2;padding:10px 12px;text-align:left;font-size:11px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:var(--app-text-faint);background:var(--app-surface-2);border-bottom:1px solid var(--app-border-subtle);white-space:nowrap;}
+table.tbl td{padding:11px 12px;border-bottom:1px solid var(--app-border-subtle);color:var(--app-text);vertical-align:middle;}
+table.tbl tbody tr:last-child td{border-bottom:none;}
+table.tbl tbody tr{transition:background var(--app-duration-fast) var(--app-ease);}
+table.tbl tbody tr:hover{background:var(--app-surface-hover);}
+table.tbl .num{text-align:right;font-variant-numeric:tabular-nums;}
+table.tbl .mono{font-family:var(--app-font-mono);font-size:11.5px;color:var(--app-text-muted);}
+.tbl__title{display:flex;flex-direction:column;gap:3px;min-width:0;}
+.tbl__title b{font-weight:600;color:var(--app-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:330px;}
+.tbl__title span{font-size:11px;color:var(--app-text-faint);font-family:var(--app-font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:330px;}
+.cbx{width:15px;height:15px;border-radius:4px;border:1.5px solid var(--app-border-strong);background:var(--app-surface-1);display:inline-block;vertical-align:middle;}
+.cbx--on{background:var(--app-brand-gradient);border-color:transparent;box-shadow:inset 0 0 0 2px var(--app-surface-1);}
+.rowacts{display:flex;gap:10px;justify-content:flex-end;}
+.truncate{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+/* ---- 工具条 / 筛选 ---- */
+.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:11px 14px;background:var(--app-glass-strong);backdrop-filter:var(--app-glass-blur);border:1px solid var(--app-border-subtle);border-radius:var(--app-radius-xl);box-shadow:var(--app-shadow-ring),var(--app-shadow-xs);}
+.field{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 11px;border:1px solid var(--app-border);border-radius:var(--app-radius-md);background:var(--app-surface-1);font-size:12.5px;color:var(--app-text);}
+.field--wide{width:230px;}
+.field__txt{color:var(--app-text-faint);font-size:12px;}
+.spacer{flex:1;min-width:8px;}
+
+/* ---- 分段状态条 ---- */
+.segbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.seg{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border:1px solid var(--app-border);border-radius:var(--app-radius-md);background:var(--app-surface-1);font-size:12.5px;color:var(--app-text-muted);transition:all var(--app-duration-fast) var(--app-ease);}
+.seg:hover{border-color:var(--app-border-strong);}
+.seg.is-on{background:var(--app-brand-gradient-soft);border-color:var(--app-accent-border);color:var(--app-accent-strong);font-weight:620;}
+.seg b{font-variant-numeric:tabular-nums;font-weight:650;}
+
+/* ---- 工具条：批量操作条 ---- */
+.bulkbar{display:flex;align-items:center;gap:10px;padding:10px 14px;border:1px solid var(--app-accent-border);border-radius:var(--app-radius-xl);background:var(--app-accent-softer);}
+.bulkbar__count{font-size:12.5px;font-weight:620;color:var(--app-accent-strong);}
+
+/* ---- 分页 ---- */
+.pager{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px;color:var(--app-text-muted);}
+.pager__pages{display:flex;align-items:center;gap:4px;}
+.pg{min-width:26px;height:26px;padding:0 7px;border:1px solid var(--app-border);border-radius:var(--app-radius-sm);background:var(--app-surface-1);font-size:12px;color:var(--app-text-muted);display:inline-flex;align-items:center;justify-content:center;}
+.pg.is-on{border-color:transparent;background:var(--app-brand-gradient);color:var(--app-text-on-accent);font-weight:650;}
+.pg[disabled]{opacity:.45;cursor:not-allowed;}
+
+/* ---- 列表项 ---- */
+.listrow{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:var(--app-radius-lg);transition:background var(--app-duration-fast) var(--app-ease);}
+.listrow:hover{background:var(--app-surface-hover);}
+.listrow__ico{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;flex-shrink:0;border-radius:9px;background:var(--app-accent-soft);color:var(--app-accent-strong);}
+.listrow__main{flex:1;min-width:0;}
+.listrow__main b{display:block;font-size:12.5px;font-weight:600;color:var(--app-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.listrow__main span{display:block;font-size:11px;color:var(--app-text-faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+/* ---- 时间线（状态机） ---- */
+.timeline{display:flex;align-items:center;gap:0;flex-wrap:wrap;}
+.tl{display:flex;align-items:center;gap:7px;padding-right:16px;}
+.tl__dot{width:9px;height:9px;border-radius:50%;background:var(--app-border-strong);flex-shrink:0;}
+.tl__label{font-size:11.5px;color:var(--app-text-faint);}
+.tl.is-done .tl__dot{background:var(--app-accent);}
+.tl.is-done .tl__label{color:var(--app-text-muted);}
+.tl.is-now .tl__dot{background:var(--app-brand-gradient);box-shadow:0 0 0 4px var(--app-accent-glow);}
+.tl.is-now .tl__label{color:var(--app-accent-strong);font-weight:650;}
+.tl__line{width:22px;height:1px;background:var(--app-border);margin-right:16px;}
+
+/* ---- 审核台：双栏 ---- */
+.split{display:grid;grid-template-columns:340px minmax(0,1fr);gap:16px;align-items:start;}
+@media(max-width:1100px){.split{grid-template-columns:minmax(0,1fr);}}
+.queue{border:1px solid var(--app-glass-border);border-radius:var(--app-radius-xl);background:var(--app-glass-strong);overflow:hidden;}
+.queue__head{padding:12px 14px;border-bottom:1px solid var(--app-border-subtle);display:flex;align-items:center;justify-content:space-between;}
+.queue__list{max-height:520px;overflow-y:auto;padding:6px;}
+.qitem{width:100%;display:block;text-align:left;padding:10px 11px;border-radius:var(--app-radius-lg);border:1px solid transparent;transition:all var(--app-duration-fast) var(--app-ease);}
+.qitem:hover{background:var(--app-surface-hover);}
+.qitem.is-on{background:var(--app-brand-gradient-soft);border-color:var(--app-accent-border);}
+.qitem__top{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.qitem__title{font-size:12.5px;font-weight:620;color:var(--app-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;}
+.qitem__meta{margin-top:4px;font-size:11px;color:var(--app-text-faint);display:flex;gap:10px;flex-wrap:wrap;}
+
+/* ---- 审阅面板 ---- */
+.review{display:flex;flex-direction:column;gap:14px;}
+.chunk{border:1px solid var(--app-border-subtle);border-radius:var(--app-radius-lg);background:var(--app-surface-2);padding:12px 14px;}
+.chunk__head{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:11px;color:var(--app-text-faint);}
+.chunk__text{font-size:12.5px;line-height:1.7;color:var(--app-text);white-space:pre-wrap;}
+.textarea{width:100%;min-height:76px;padding:10px 12px;border:1px solid var(--app-border);border-radius:var(--app-radius-md);background:var(--app-surface-1);font-size:12.5px;color:var(--app-text);resize:vertical;outline:none;}
+.textarea:focus{border-color:var(--app-accent);box-shadow:var(--app-focus-ring);}
+
+/* ---- 检索调试：分数条 ---- */
+.score{display:flex;align-items:center;gap:10px;}
+.score__bar{flex:1;height:6px;border-radius:var(--app-radius-pill);background:var(--app-surface-3);overflow:hidden;}
+.score__fill{height:100%;border-radius:var(--app-radius-pill);background:var(--app-brand-gradient);}
+.score__fill--low{background:var(--app-border-strong);}
+.score__num{font-family:var(--app-font-mono);font-size:11.5px;color:var(--app-text-muted);min-width:44px;text-align:right;}
+
+/* ---- 权限矩阵 ---- */
+.matrix{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;}
+.matrix th{padding:9px 10px;font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.04em;color:var(--app-text-faint);text-align:center;border-bottom:1px solid var(--app-border-subtle);background:var(--app-surface-2);}
+.matrix th:first-child{text-align:left;}
+.matrix td{padding:8px 10px;border-bottom:1px solid var(--app-border-subtle);text-align:center;}
+.matrix td:first-child{text-align:left;color:var(--app-text-strong);font-weight:550;}
+.matrix tr:last-child td{border-bottom:none;}
+.chk{display:inline-block;width:16px;height:16px;border-radius:50%;background:var(--app-accent-soft);border:1px solid var(--app-accent-border);position:relative;}
+.chk--off{background:var(--app-surface-2);border-color:var(--app-border);}
+.chk--off::after{content:'';position:absolute;left:3px;top:6px;width:8px;height:1.5px;background:var(--app-border-strong);transform:rotate(45deg);}
+.chk--on::after{content:'';position:absolute;left:5px;top:2.5px;width:4px;height:8px;border-right:1.8px solid var(--app-accent);border-bottom:1.8px solid var(--app-accent);transform:rotate(42deg);}
+
+/* ---- 探针 ---- */
+.probe{display:flex;flex-direction:column;gap:9px;}
+.probe__row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;border:1px solid var(--app-border-subtle);border-radius:var(--app-radius-lg);background:var(--app-surface-2);}
+.probe__key{font-size:12px;color:var(--app-text-muted);}
+.probe__val{font-size:12.5px;font-weight:600;color:var(--app-text-strong);font-family:var(--app-font-mono);}
+
+/* ---- 登录页 ---- */
+.loginwrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:24px;}
+.logincard{width:min(410px,100%);padding:26px;display:flex;flex-direction:column;gap:20px;}
+
+/* ---- 提示条 ---- */
+.note{display:flex;align-items:flex-start;gap:10px;padding:11px 14px;border:1px solid var(--app-accent-border);border-radius:var(--app-radius-lg);background:var(--app-accent-softer);font-size:12px;color:var(--app-text-muted);line-height:1.6;}
+.note__badge{flex-shrink:0;height:19px;padding:0 7px;border-radius:var(--app-radius-xs);background:var(--app-brand-gradient-soft);border:1px solid var(--app-accent-border);font-size:10.5px;font-weight:650;color:var(--app-accent-strong);display:inline-flex;align-items:center;}
+.note--warn{border-color:var(--app-warning-border);background:var(--app-warning-soft);}
+.note--warn .note__badge{background:transparent;border-color:var(--app-warning-border);color:var(--app-warning-text);}
+
+.tabs{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--app-border-subtle);}
+.tab{position:relative;padding:9px 14px;font-size:13px;color:var(--app-text-muted);}
+.tab.is-on{color:var(--app-accent-strong);font-weight:650;}
+.tab.is-on::after{content:'';position:absolute;left:10px;right:10px;bottom:-1px;height:2px;border-radius:2px;background:var(--app-brand-gradient);}
+.tabpanel{display:none;}
+.tabpanel.is-on{display:block;}
+
+.statline{display:flex;align-items:baseline;gap:6px;}
+.statline b{font-size:19px;font-weight:680;color:var(--app-text-strong);letter-spacing:-.02em;}
+.statline span{font-size:11.5px;color:var(--app-text-faint);}
+
+.kv{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;font-size:12.5px;}
+.kv dt{color:var(--app-text-faint);}
+.kv dd{color:var(--app-text-strong);word-break:break-all;}
+
+.divider{height:1px;background:var(--app-border-subtle);}
+.muted{color:var(--app-text-muted);}
+.faint{color:var(--app-text-faint);}
+.small{font-size:11.5px;}
+.mono{font-family:var(--app-font-mono);}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand__mark">码</span>
+    <div style="display:flex;flex-direction:column;line-height:1.3">
+      <span class="brand__name">码帮智 · 教育智能体平台</span>
+      <span class="brand__sub">后台管理控制台</span>
+    </div>
+  </div>
+  <div class="crumb" id="crumb"><span>概览</span><span>/</span><b>工作台</b></div>
+  <div class="topbar__spacer"></div>
+  <label class="searchbox">
+    <span class="kbd">⌘K</span>
+    <input placeholder="搜索资料 / 切片 / 审计记录 / 线索" />
+  </label>
+  <div class="topbar__tools">
+    <button class="iconbtn" id="themeBtn" title="切换浅色 / 深色">◐</button>
+    <button class="iconbtn" title="通知">🔔<span class="iconbtn__dot"></span></button>
+    <span class="avatar">管</span>
+  </div>
+</header>
+
+<div class="body">
+  <aside class="side">
+    <div class="side__nav">
+      <div class="side__group">概览</div>
+      <button class="navitem is-active" data-target="screen-home" data-crumb="工作台">
+        <span class="navitem__ico">◧</span><span class="navitem__label">工作台</span>
+      </button>
+
+      <div class="side__group">资料库</div>
+      <button class="navitem" data-target="screen-kb-sales" data-crumb="营销助手资料库">
+        <span class="navitem__ico">◈</span><span class="navitem__label">营销助手资料库</span>
+        <span class="pill pill--mute">128</span>
+      </button>
+      <button class="navitem" data-target="screen-kb-teaching" data-crumb="智能助教资料库">
+        <span class="navitem__ico">◈</span><span class="navitem__label">智能助教资料库</span>
+        <span class="pill pill--mute">76</span>
+      </button>
+
+      <div class="side__group">内容治理</div>
+      <button class="navitem" data-target="screen-review" data-crumb="审核台">
+        <span class="navitem__ico">✓</span><span class="navitem__label">审核台</span>
+        <span class="navitem__badge">7</span>
+      </button>
+      <button class="navitem" data-target="screen-chunks" data-crumb="切片管理">
+        <span class="navitem__ico">▤</span><span class="navitem__label">切片管理</span>
+      </button>
+
+
+      <div class="side__group">检索与索引</div>
+      <button class="navitem" data-target="screen-retrieval" data-crumb="检索调试台">
+        <span class="navitem__ico">⌕</span><span class="navitem__label">检索调试台</span>
+      </button>
+      <button class="navitem" data-target="screen-health" data-crumb="索引健康">
+        <span class="navitem__ico">◐</span><span class="navitem__label">索引健康</span>
+      </button>
+      <button class="navitem" data-target="screen-settings" data-crumb="检索配置">
+        <span class="navitem__ico">⚙</span><span class="navitem__label">检索配置</span>
+      </button>
+
+      <div class="side__group">系统管理</div>
+      <button class="navitem" data-target="screen-users" data-crumb="账号与权限">
+        <span class="navitem__ico">☺</span><span class="navitem__label">账号与权限</span>
+        <span class="pill pill--warn">待</span>
+      </button>
+      <button class="navitem" data-target="screen-audit" data-crumb="操作审计">
+        <span class="navitem__ico">◷</span><span class="navitem__label">操作审计</span>
+        <span class="pill pill--warn">待</span>
+      </button>
+      <button class="navitem" data-target="screen-conversations" data-crumb="营销会话与线索">
+        <span class="navitem__ico">◑</span><span class="navitem__label">营销会话与线索</span>
+        <span class="pill pill--warn">待</span>
+      </button>
+    </div>
+    <div class="side__foot">
+      <div class="acct">
+        <span class="avatar">管</span>
+        <div class="acct__meta">
+          <span class="acct__name">admin</span>
+          <span class="acct__role">管理人员 · 全部权限</span>
+        </div>
+      </div>
+      <button class="btn btn--sm" style="justify-content:center" onclick="showScreen('screen-login')">退出登录</button>
+    </div>
+  </aside>
+
+  <main class="workspace">
+
+    <!-- ============ 登录 ============ -->
+    <section class="screen" id="screen-login">
+      <div class="loginwrap">
+        <div class="panel logincard">
+          <div>
+            <span class="eyebrow">码帮智 · 管理后台</span>
+            <h1 class="ptitle" style="margin-top:10px">登录管理后台</h1>
+            <p class="pdesc">使用管理员账号登录，登录后进入管理界面。</p>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:14px">
+            <div>
+              <div class="faint small" style="margin-bottom:5px">账号</div>
+              <div class="field" style="width:100%;justify-content:center">admin</div>
+            </div>
+            <div>
+              <div class="faint small" style="margin-bottom:5px">密码</div>
+              <div class="field" style="width:100%;justify-content:center">••••••</div>
+            </div>
+            <p style="font-size:11.5px;color:var(--app-text-faint)">默认账号 admin / 默认密码 123123（仅本地开发）</p>
+          </div>
+          <button class="btn btn--primary" style="width:100%;height:36px" onclick="showScreen('screen-home')">登录</button>
+          <div class="note" style="padding:9px 12px;font-size:11.5px">
+            <span class="note__badge">新</span>
+            <span>登录页新增「记住账号」与二次验证入口位；失败提示统一走 axios 拦截器，页面不再重复弹窗。</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 工作台 ============ -->
+    <section class="screen is-on" id="screen-home">
+      <div class="ui-page">
+        <div class="hero">
+          <div class="hero__row">
+            <div>
+              <span class="eyebrow">概览</span>
+              <h1 class="hero__title" style="margin-top:10px">下午好，<em>admin</em>。今天有 7 份资料待审核。</h1>
+              <p class="hero__desc">两个知识库均处于健康状态，最近一次全量重建在 3 小时前完成。</p>
+            </div>
+            <div class="hero__aside">
+              <div class="statline"><b>128</b><span>营销资料</span></div>
+              <div class="statline"><b>76</b><span>助教资料</span></div>
+              <div class="statline"><b>5,842</b><span>切片总量</span></div>
+              <div class="statline"><b>v12</b><span>生效版本</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid--4">
+          <div class="kpi">
+            <div class="kpi__label">待审核资料</div>
+            <div class="kpi__value">7<small>份</small></div>
+            <div class="kpi__foot"><span class="pill pill--warn">营销 4</span><span class="pill pill--warn">助教 3</span></div>
+          </div>
+          <div class="kpi">
+            <div class="kpi__label">索引健康度</div>
+            <div class="kpi__value">正常</div>
+            <div class="kpi__foot">两库探针均通过 · <b>3 小时前</b>重建</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi__label">近 7 天入库</div>
+            <div class="kpi__value">23<small>份</small></div>
+            <div class="kpi__foot">成功率 <b>95.7%</b> · 1 份失败</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi__label">本周新增线索</div>
+            <div class="kpi__value">34<small>条</small></div>
+            <div class="kpi__foot">较上周 <b>+12%</b> · 已挂 VIP 9</div>
+          </div>
+        </div>
+
+        <div class="grid grid--21">
+          <div class="stack">
+            <div class="panel panel--flush">
+              <div class="panel__head">
+                <span class="panel__title">资料库状态分布</span>
+                <span class="panel__hint">两库合计 204 份</span>
+              </div>
+              <div class="panel__body" style="display:flex;flex-direction:column;gap:18px">
+                <div>
+                  <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px">
+                    <b style="font-size:13px;color:var(--app-text-strong)">营销助手资料库</b>
+                    <span class="small faint">128 份 · 3,412 切片 · v12 生效</span>
+                  </div>
+                  <div class="distbar">
+                    <i style="width:52%;background:#0f766e"></i><i style="width:11%;background:#b45d0a"></i><i style="width:9%;background:#0369a1"></i><i style="width:6%;background:#6d5ce7"></i><i style="width:5%;background:#c0342a"></i><i style="width:17%;background:#cddbe8"></i>
+                  </div>
+                  <div class="distlegend" style="margin-top:9px">
+                    <span><i style="background:#0f766e"></i>已发布 66</span>
+                    <span><i style="background:#b45d0a"></i>待审核 14</span>
+                    <span><i style="background:#0369a1"></i>已切块 12</span>
+                    <span><i style="background:#6d5ce7"></i>已驳回 8</span>
+                    <span><i style="background:#c0342a"></i>失败 6</span>
+                    <span><i style="background:#cddbe8"></i>其他 22</span>
+                  </div>
+                </div>
+                <div class="divider"></div>
+                <div>
+                  <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px">
+                    <b style="font-size:13px;color:var(--app-text-strong)">智能助教资料库</b>
+                    <span class="small faint">76 份 · 2,430 切片 · v9 生效</span>
+                  </div>
+                  <div class="distbar">
+                    <i style="width:61%;background:#0f766e"></i><i style="width:9%;background:#b45d0a"></i><i style="width:11%;background:#0369a1"></i><i style="width:5%;background:#6d5ce7"></i><i style="width:4%;background:#c0342a"></i><i style="width:10%;background:#cddbe8"></i>
+                  </div>
+                  <div class="distlegend" style="margin-top:9px">
+                    <span><i style="background:#0f766e"></i>已发布 46</span>
+                    <span><i style="background:#b45d0a"></i>待审核 7</span>
+                    <span><i style="background:#0369a1"></i>已切块 8</span>
+                    <span><i style="background:#6d5ce7"></i>已驳回 4</span>
+                    <span><i style="background:#c0342a"></i>失败 3</span>
+                    <span><i style="background:#cddbe8"></i>其他 8</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel panel--flush">
+              <div class="panel__head">
+                <span class="panel__title">待办队列</span>
+                <span class="panel__hint">需要人工处理的 7 项</span>
+              </div>
+              <div class="panel__body panel__scroll">
+                <div class="listrow">
+                  <span class="listrow__ico">✓</span>
+                  <div class="listrow__main"><b>2026 春季招生简章.pdf</b><span>营销库 · 提交于 09:12 · admin</span></div>
+                  <span class="pill pill--warn">待审核</span>
+                  <button class="btn btn--sm" onclick="showScreen('screen-review')">去审核</button>
+                </div>
+                <div class="listrow">
+                  <span class="listrow__ico">✓</span>
+                  <div class="listrow__main"><b>课程价格表（2026 春季）.xlsx 转 md</b><span>营销库 · 提交于 昨天 18:40 · zhangsan</span></div>
+                  <span class="pill pill--warn">待审核</span>
+                  <button class="btn btn--sm" onclick="showScreen('screen-review')">去审核</button>
+                </div>
+                <div class="listrow">
+                  <span class="listrow__ico">✕</span>
+                  <div class="listrow__main"><b>高等数学 上册 第 3 章.pdf</b><span>助教库 · 解析失败 · 超时</span></div>
+                  <span class="pill pill--danger">失败</span>
+                  <button class="btn btn--sm" onclick="showScreen('screen-kb-teaching')">查看</button>
+                </div>
+
+              </div>
+            </div>
+          </div>
+
+          <div class="stack">
+            <div class="panel panel--flush">
+              <div class="panel__head"><span class="panel__title">索引健康探针</span></div>
+              <div class="panel__body">
+                <div class="probe">
+                  <div class="probe__row"><span class="probe__key">营销集合 sales_kb</span><span class="pill pill--ok">正常</span></div>
+                  <div class="probe__row"><span class="probe__key">生效版本 / 维度</span><span class="probe__val">v12 / 384</span></div>
+                  <div class="probe__row"><span class="probe__key">助教集合 teaching_kb</span><span class="pill pill--ok">正常</span></div>
+                  <div class="probe__row"><span class="probe__key">生效版本 / 维度</span><span class="probe__val">v9 / 384</span></div>
+                  <div class="probe__row"><span class="probe__key">最近建库耗时</span><span class="probe__val">42.6 s</span></div>
+                </div>
+              </div>
+              <div class="panel__foot">
+                <button class="btn btn--sm" style="width:100%;justify-content:center" onclick="showScreen('screen-health')">查看完整健康报告</button>
+              </div>
+            </div>
+
+            <div class="panel panel--flush">
+              <div class="panel__head"><span class="panel__title">最近操作审计</span></div>
+              <div class="panel__body panel__scroll">
+                <div class="listrow">
+                  <span class="listrow__ico">◷</span>
+                  <div class="listrow__main"><b>审核通过：课程价格表</b><span>admin · 10:02</span></div>
+                </div>
+                <div class="listrow">
+                  <span class="listrow__ico">◷</span>
+                  <div class="listrow__main"><b>修改检索阈值 0.35 → 0.38</b><span>admin · 09:47</span></div>
+                </div>
+                <div class="listrow">
+                  <span class="listrow__ico">◷</span>
+                  <div class="listrow__main"><b>切换生效版本 v11 → v12</b><span>admin · 09:20</span></div>
+                </div>
+                <div class="listrow">
+                  <span class="listrow__ico">◷</span>
+                  <div class="listrow__main"><b>删除资料：过期课程宣传页</b><span>zhangsan · 昨天 16:05</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel panel--flush">
+              <div class="panel__head"><span class="panel__title">快捷入口</span></div>
+              <div class="panel__body">
+                <div class="quick">
+                  <button onclick="showScreen('screen-kb-sales')"><b>上传资料</b><span>营销 / 助教</span></button>
+                  <button onclick="showScreen('screen-retrieval')"><b>检索调试台</b><span>验证召回</span></button>
+                  <button onclick="showScreen('screen-review')"><b>审核台</b><span>7 项待办</span></button>
+                  <button onclick="showScreen('screen-health')"><b>索引健康</b><span>两库探针</span></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 营销助手资料库 ============ -->
+    <section class="screen" id="screen-kb-sales">
+      <div class="ui-page">
+        <div class="phead">
+          <div class="phead__text">
+            <span class="eyebrow">资料库管理</span>
+            <h1 class="ptitle">营销助手资料库</h1>
+            <p class="pdesc">上传营销资料、审核发布，并用检索测试验证召回效果。资料须经「提交审核 → 通过 → 发布」才进入生效版本。</p>
+          </div>
+          <div class="phead__actions">
+            <button class="btn" onclick="showScreen('screen-retrieval')">检索调试</button>
+            <button class="btn" onclick="showScreen('screen-health')">索引版本</button>
+            <button class="btn" onclick="showScreen('screen-settings')">检索配置</button>
+            <button class="btn btn--primary">上传资料</button>
+          </div>
+        </div>
+
+        <div class="grid grid--4">
+          <div class="kpi"><div class="kpi__label">资料数</div><div class="kpi__value">128</div><div class="kpi__foot">较上周 <b>+9</b></div></div>
+          <div class="kpi"><div class="kpi__label">切片数</div><div class="kpi__value">3,412</div><div class="kpi__foot">平均 <b>26.6</b> 切片 / 份</div></div>
+          <div class="kpi"><div class="kpi__label">生效版本</div><div class="kpi__value">v12</div><div class="kpi__foot">3 小时前重建 · <b>42.6s</b></div></div>
+          <div class="kpi"><div class="kpi__label">待审核</div><div class="kpi__value">14</div><div class="kpi__foot">其中 <b>4 份</b> 超 24 小时</div></div>
+        </div>
+
+        <div class="toolbar">
+          <div class="segbar">
+            <button class="seg is-on">全部 <b>128</b></button>
+            <button class="seg">已发布 <b>66</b></button>
+            <button class="seg">待审核 <b>14</b></button>
+            <button class="seg">已切块 <b>12</b></button>
+            <button class="seg">已驳回 <b>8</b></button>
+            <button class="seg">失败 <b>6</b></button>
+            <button class="seg">解析中 <b>5</b></button>
+          </div>
+          <span class="spacer"></span>
+          <div class="field field--wide"><span class="field__txt">⌕</span><span>搜索标题或文件名</span></div>
+          <div class="field"><span class="field__txt">类型</span><span>全部 ▾</span></div>
+          <div class="field"><span class="field__txt">上传人</span><span>全部 ▾</span></div>
+          <button class="btn btn--sm">重置</button>
+        </div>
+
+        <div class="bulkbar">
+          <span class="bulkbar__count">已选择 3 份资料</span>
+          <button class="btn btn--sm btn--primary">批量通过</button>
+          <button class="btn btn--sm btn--danger">批量驳回</button>
+          <button class="btn btn--sm btn--ghost">取消选择</button>
+          <span class="spacer"></span>
+          <span class="small faint">批量操作会逐条留痕，失败条目单独标记</span>
+        </div>
+
+        <div class="panel panel--flush">
+          <div class="tablewrap">
+            <table class="tbl">
+              <thead>
+                <tr>
+                  <th style="width:40px"><span class="cbx cbx--on"></span></th>
+                  <th>资料</th>
+                  <th style="width:96px">状态</th>
+                  <th class="num" style="width:78px">切片</th>
+                  <th class="num" style="width:70px">页数</th>
+                  <th style="width:96px">上传人</th>
+                  <th style="width:140px">更新时间</th>
+                  <th style="width:132px;text-align:right">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="cbx cbx--on"></span></td>
+                  <td><div class="tbl__title"><b>2026 春季招生简章</b><span><span class="tag tag--pdf">PDF</span> 2026春季招生简章.pdf · 4.2 MB</span></div></td>
+                  <td><span class="pill pill--warn">待审核</span></td>
+                  <td class="num">48</td><td class="num">26</td>
+                  <td>admin</td><td class="mono">2026-12-12 09:12</td>
+                  <td><div class="rowacts"><button class="btn--link" onclick="showScreen('screen-review')">审核</button><button class="btn--link">详情</button><button class="btn--link" style="color:var(--app-danger-text)">删除</button></div></td>
+                </tr>
+                <tr>
+                  <td><span class="cbx cbx--on"></span></td>
+                  <td><div class="tbl__title"><b>课程价格表（2026 春季）</b><span><span class="tag tag--md">MD</span> 价格表.md · 128 KB</span></div></td>
+                  <td><span class="pill pill--warn">待审核</span></td>
+                  <td class="num">31</td><td class="num">—</td>
+                  <td>zhangsan</td><td class="mono">2026-12-12 08:40</td>
+                  <td><div class="rowacts"><button class="btn--link" onclick="showScreen('screen-review')">审核</button><button class="btn--link">详情</button><button class="btn--link" style="color:var(--app-danger-text)">删除</button></div></td>
+                </tr>
+                <tr>
+                  <td><span class="cbx cbx--on"></span></td>
+                  <td><div class="tbl__title"><b>师资介绍与试听课安排</b><span><span class="tag tag--pdf">PDF</span> 师资介绍.pdf · 8.8 MB</span></div></td>
+                  <td><span class="pill pill--warn">待审核</span></td>
+                  <td class="num">57</td><td class="num">14</td>
+                  <td>admin</td><td class="mono">2026-12-11 17:25</td>
+                  <td><div class="rowacts"><button class="btn--link" onclick="showScreen('screen-review')">审核</button><button class="btn--link">详情</button><button class="btn--link" style="color:var(--app-danger-text)">删除</button></div></td>
+                </tr>
+                <tr>
+                  <td><span class="cbx"></span></td>
+                  <td><div class="tbl__title"><b>退费政策说明</b><span><span class="tag tag--md">MD</span> 退费政策.md · 44 KB</span></div></td>
+                  <td><span class="pill pill--ok">已发布</span></td>
+                  <td class="num">12</td><td class="num">—</td>
+                  <td>admin</td><td class="mono">2026-12-10 11:03</td>
+                  <td><div class="rowacts"><button class="btn--link">详情</button><button class="btn--link">停用</button></div></td>
+                </tr>
+                <tr>
+                  <td><span class="cbx"></span></td>
+                  <td><div class="tbl__title"><b>在线课程常见问题</b><span><span class="tag tag--txt">TXT</span> 常见问题.txt · 96 KB</span></div></td>
+                  <td><span class="pill pill--accent">已切块</span></td>
+                  <td class="num">86</td><td class="num">—</td>
+                  <td>lisi</td><td class="mono">2026-12-09 15:48</td>
+                  <td><div class="rowacts"><button class="btn--link">提交审核</button><button class="btn--link">详情</button></div></td>
+                </tr>
+                <tr>
+                  <td><span class="cbx"></span></td>
+                  <td><div class="tbl__title"><b>双十一活动宣传页</b><span><span class="tag tag--pdf">PDF</span> 双十一.pdf · 3.1 MB</span></div></td>
+                  <td><span class="pill pill--danger">已驳回</span></td>
+                  <td class="num">40</td><td class="num">18</td>
+                  <td>zhangsan</td><td class="mono">2026-12-08 09:14</td>
+                  <td><div class="rowacts"><button class="btn--link">重新提交</button><button class="btn--link">查看意见</button></div></td>
+                </tr>
+                <tr>
+                  <td><span class="cbx"></span></td>
+                  <td><div class="tbl__title"><b>旧版课程宣传单</b><span><span class="tag tag--pdf">PDF</span> 旧宣传单.pdf · 2.4 MB</span></div></td>
+                  <td><span class="pill pill--danger">失败</span></td>
+                  <td class="num">0</td><td class="num">—</td>
+                  <td>admin</td><td class="mono">2026-12-07 22:31</td>
+                  <td><div class="rowacts"><button class="btn--link">重新上传</button><button class="btn--link">看原因</button></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="panel__foot pager">
+            <span>共 128 条 · 已选择 3 条</span>
+            <div class="pager__pages">
+              <button class="pg" disabled>‹</button><button class="pg is-on">1</button><button class="pg">2</button><button class="pg">3</button><button class="pg">…</button><button class="pg">13</button><button class="pg">›</button>
+              <span class="small faint" style="margin-left:6px">20 条 / 页 ▾</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="note">
+          <span class="note__badge">改</span>
+          <span><b>相对现状的改动：</b>① 顶部新增全局导航栏（面包屑 + 全局搜索 + 主题切换 + 通知）；② 状态筛选从下拉改为带计数的分段标签；③ 表格新增「批量选择 + 批量审核」条；④ 审核从详情抽屉里提出为独立审核台页面；⑤ 营销库不设章节归属列（营销语料按业务域组织，不依赖章节）。</span>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- ============ 智能助教资料库 ============ -->
+    <section class="screen" id="screen-kb-teaching">
+      <div class="ui-page">
+        <div class="phead">
+          <div class="phead__text">
+            <span class="eyebrow">资料库管理</span>
+            <h1 class="ptitle">智能助教资料库</h1>
+            <p class="pdesc">上传教学课件，审核发布后即可被助教检索。溯源依赖「章节 ID + 标题路径」：章节 ID 上传时录入，列表里只读展示，缺失时由资料 ID 派生。</p>
+          </div>
+          <div class="phead__actions">
+            <button class="btn" onclick="showScreen('screen-retrieval')">检索调试</button>
+            <button class="btn" onclick="showScreen('screen-health')">索引版本</button>
+
+            <button class="btn btn--primary">上传资料</button>
+          </div>
+        </div>
+
+        <div class="grid grid--4">
+          <div class="kpi"><div class="kpi__label">资料数</div><div class="kpi__value">76</div><div class="kpi__foot">较上周 <b>+4</b></div></div>
+          <div class="kpi"><div class="kpi__label">切片数</div><div class="kpi__value">2,430</div><div class="kpi__foot">平均 <b>32.0</b> 切片 / 份</div></div>
+          <div class="kpi"><div class="kpi__label">生效版本</div><div class="kpi__value">v9</div><div class="kpi__foot">昨天重建 · <b>38.1s</b></div></div>
+          <div class="kpi"><div class="kpi__label">待审核</div><div class="kpi__value">7</div><div class="kpi__foot">其中 <b>2 份</b> 超 24 小时</div></div>
+        </div>
+
+        <div class="toolbar">
+          <div class="segbar">
+            <button class="seg is-on">全部 <b>76</b></button>
+            <button class="seg">已发布 <b>46</b></button>
+            <button class="seg">待审核 <b>7</b></button>
+            <button class="seg">已切块 <b>8</b></button>
+            <button class="seg">已驳回 <b>4</b></button>
+            <button class="seg">失败 <b>3</b></button>
+          </div>
+          <span class="spacer"></span>
+          <div class="field field--wide"><span class="field__txt">⌕</span><span>搜索标题或文件名</span></div>
+          <div class="field"><span class="field__txt">课程</span><span>全部 ▾</span></div>
+          <button class="btn btn--sm">重置</button>
+        </div>
+
+        <div class="panel panel--flush">
+          <div class="tablewrap">
+            <table class="tbl">
+              <thead>
+                <tr>
+                  <th style="width:40px"><span class="cbx"></span></th>
+                  <th>资料</th>
+                  <th style="width:96px">状态</th>
+                  <th style="width:150px">课程 / 章节</th>
+                  <th class="num" style="width:78px">切片</th>
+                  <th class="num" style="width:70px">页数</th>
+                  <th style="width:96px">上传人</th>
+                  <th style="width:140px">更新时间</th>
+                  <th style="width:118px;text-align:right">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="cbx"></span></td>
+                  <td><div class="tbl__title"><b>高等数学 上册 第 3 章</b><span><span class="tag tag--pdf">PDF</span> 高数上册-第3章.pdf · 12.4 MB</span></div></td>
+                  <td><span class="pill pill--danger">失败</span></td>
+                  <td><span class="mono small">2038618714734256130</span><div class="faint small">第 3 章</div></td>
+                  <td class="num">0</td><td class="num">—</td>
+                  <td>admin</td><td class="mono">2026-12-12 09:55</td>
+                  <td><div class="rowacts"><button class="btn--link">重新上传</button><button class="btn--link">看原因</button></div></td>
+                </tr>
+                <tr>
+                  <td><span class="cbx"></span></td>
+                  <td><div class="tbl__title"><b>数据结构 · 树与二叉树</b><span><span class="tag tag--md">MD</span> 数据结构第5章.md · 210 KB</span></div></td>
+                  <td><span class="pill pill--warn">待审核</span></td>
+                  <td><span class="mono small">2038618714734256141</span><div class="faint small">第 5 章</div></td>
+                  <td class="num">64</td><td class="num">—</td>
+                  <td>lisi</td><td class="mono">2026-12-11 16:20</td>
+                  <td><div class="rowacts"><button class="btn--link" onclick="showScreen('screen-review')">审核</button><button class="btn--link">详情</button></div></td>
+                </tr>
+                <tr>
+                  <td><span class="cbx"></span></td>
+                  <td><div class="tbl__title"><b>线性代数 第三章 矩阵运算</b><span><span class="tag tag--pdf">PDF</span> 线代第3章.pdf · 6.7 MB</span></div></td>
+                  <td><span class="pill pill--warn">待审核</span></td>
+                  <td><span class="faint small">未填写</span></td>
+                  <td class="num">71</td><td class="num">22</td>
+                  <td>admin</td><td class="mono">2026-12-11 14:02</td>
+                  <td><div class="rowacts"><button class="btn--link" onclick="showScreen('screen-review')">审核</button><button class="btn--link">详情</button></div></td>
+                </tr>
+                <tr>
+                  <td><span class="cbx"></span></td>
+                  <td><div class="tbl__title"><b>操作系统 · 进程与死锁</b><span><span class="tag tag--pdf">PDF</span> 操作系统第4章.pdf · 9.1 MB</span></div></td>
+                  <td><span class="pill pill--ok">已发布</span></td>
+                  <td><span class="mono small">2038618714734256152</span><div class="faint small">第 4 章</div></td>
+                  <td class="num">88</td><td class="num">30</td>
+                  <td>zhangsan</td><td class="mono">2026-12-10 11:44</td>
+                  <td><div class="rowacts"><button class="btn--link">详情</button><button class="btn--link">停用</button></div></td>
+                </tr>
+                <tr>
+                  <td><span class="cbx"></span></td>
+                  <td><div class="tbl__title"><b>英语四级真题讲解</b><span><span class="tag tag--txt">TXT</span> 四级讲解.txt · 340 KB</span></div></td>
+                  <td><span class="pill pill--accent">已切块</span></td>
+                  <td><span class="faint small">未填写</span></td>
+                  <td class="num">45</td><td class="num">—</td>
+                  <td>admin</td><td class="mono">2026-12-09 10:15</td>
+                  <td><div class="rowacts"><button class="btn--link">提交审核</button><button class="btn--link">详情</button></div></td>
+                </tr>
+                <tr>
+                  <td><span class="cbx"></span></td>
+                  <td><div class="tbl__title"><b>机器学习导论 课件</b><span><span class="tag tag--md">MD</span> ML导论.md · 480 KB</span></div></td>
+                  <td><span class="pill pill--ok">已发布</span></td>
+                  <td><span class="mono small">2038618714734256163</span><div class="faint small">第 1 章</div></td>
+                  <td class="num">122</td><td class="num">—</td>
+                  <td>lisi</td><td class="mono">2026-12-08 09:03</td>
+                  <td><div class="rowacts"><button class="btn--link">详情</button><button class="btn--link">停用</button></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="panel__foot pager">
+            <span>共 76 条</span>
+            <div class="pager__pages">
+              <button class="pg" disabled>‹</button><button class="pg is-on">1</button><button class="pg">2</button><button class="pg">3</button><button class="pg">4</button><button class="pg">›</button>
+              <span class="small faint" style="margin-left:6px">20 条 / 页 ▾</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="note">
+          <span class="note__badge">改</span>
+          <span><b>相对现状的改动：</b>① 「课程 / 章节」从两个独立列合并成一列并前置显示外部 ID（字符串原样透传）；② 章节 ID 作为只读信息展示（上传时填、列表里看），本期不提供章节关联入口；③ 未填章节的资料显式标出，避免溯源退化到资料 ID 派生后才发现。</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 审核台 ============ -->
+    <section class="screen" id="screen-review">
+      <div class="ui-page">
+        <div class="phead">
+          <div class="phead__text">
+            <span class="eyebrow">内容治理</span>
+            <h1 class="ptitle">审核台</h1>
+            <p class="pdesc">营销资料含价格、课时等红线内容，错资料一旦进入生效版本就直接对外生效。审核结论与审核人全程留痕。</p>
+          </div>
+          <div class="phead__actions">
+            <div class="field"><span class="field__txt">知识库</span><span>营销助手库 ▾</span></div>
+            <button class="btn">批量通过</button>
+          </div>
+        </div>
+
+        <div class="split">
+          <div class="queue">
+            <div class="queue__head">
+              <span style="font-size:13px;font-weight:650;color:var(--app-text-strong)">待审核队列</span>
+              <span class="pill pill--warn">7</span>
+            </div>
+            <div class="queue__list">
+              <button class="qitem is-on">
+                <div class="qitem__top"><span class="qitem__title">2026 春季招生简章</span><span class="pill pill--warn">待审核</span></div>
+                <div class="qitem__meta"><span>PDF · 4.2 MB</span><span>26 页</span><span>admin · 09:12</span></div>
+              </button>
+              <button class="qitem">
+                <div class="qitem__top"><span class="qitem__title">课程价格表（2026 春季）</span><span class="pill pill--warn">待审核</span></div>
+                <div class="qitem__meta"><span>MD · 128 KB</span><span>31 切片</span><span>zhangsan · 昨天</span></div>
+              </button>
+              <button class="qitem">
+                <div class="qitem__top"><span class="qitem__title">师资介绍与试听课安排</span><span class="pill pill--warn">待审核</span></div>
+                <div class="qitem__meta"><span>PDF · 8.8 MB</span><span>14 页</span><span>admin · 昨天</span></div>
+              </button>
+              <button class="qitem">
+                <div class="qitem__top"><span class="qitem__title">英语四级真题讲解</span><span class="pill pill--warn">待审核</span></div>
+                <div class="qitem__meta"><span>TXT · 340 KB</span><span>45 切片</span><span>admin · 2 天前</span></div>
+              </button>
+              <button class="qitem">
+                <div class="qitem__top"><span class="qitem__title">数据结构 · 树与二叉树</span><span class="pill pill--warn">待审核</span></div>
+                <div class="qitem__meta"><span>MD · 210 KB</span><span>64 切片</span><span>lisi · 2 天前</span></div>
+              </button>
+              <button class="qitem">
+                <div class="qitem__top"><span class="qitem__title">线性代数 第三章 矩阵运算</span><span class="pill pill--warn">待审核</span></div>
+                <div class="qitem__meta"><span>PDF · 6.7 MB</span><span>22 页</span><span>admin · 2 天前</span></div>
+              </button>
+              <button class="qitem">
+                <div class="qitem__top"><span class="qitem__title">寒假集训营介绍</span><span class="pill pill--danger">已超 24h</span></div>
+                <div class="qitem__meta"><span>PDF · 5.1 MB</span><span>19 页</span><span>zhangsan · 3 天前</span></div>
+              </button>
+            </div>
+          </div>
+
+          <div class="stack">
+            <div class="panel panel--flush">
+              <div class="panel__head">
+                <span class="panel__title">2026 春季招生简章</span>
+                <span class="panel__hint">k b d _ 8 f 3 2 a 1 c 0 9 4 7</span>
+              </div>
+              <div class="panel__body review">
+                <div class="timeline">
+                  <div class="tl is-done"><span class="tl__dot"></span><span class="tl__label">已上传</span></div><span class="tl__line"></span>
+                  <div class="tl is-done"><span class="tl__dot"></span><span class="tl__label">解析完成</span></div><span class="tl__line"></span>
+                  <div class="tl is-done"><span class="tl__dot"></span><span class="tl__label">已切块</span></div><span class="tl__line"></span>
+                  <div class="tl is-now"><span class="tl__dot"></span><span class="tl__label">待审核</span></div><span class="tl__line"></span>
+                  <div class="tl"><span class="tl__dot"></span><span class="tl__label">已发布</span></div>
+                </div>
+
+                <dl class="kv">
+                  <dt>文件</dt><dd>2026春季招生简章.pdf · 4.2 MB · 26 页 · 48 切片</dd>
+                  <dt>上传人</dt><dd>admin · 2026-12-12 09:12:03</dd>
+                  <dt>红线提示</dt><dd>命中 2 处价格表述，建议确认与线上报价一致</dd>
+                </dl>
+
+                <div class="divider"></div>
+                <div class="ui-section-title" style="font-size:11px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--app-text-faint)">切片预览（前 3 / 48）</div>
+                <div class="chunk">
+                  <div class="chunk__head"><span class="mono">#1</span><span>第 1 章 &gt; 招生总则</span><span>·</span><span>284 字</span></div>
+                  <div class="chunk__text">2026 年春季学期开设 Python 后端、数据分析、机器学习三个方向的课程，班级规模控制在 30 人以内。春季开班时间为 3 月 2 日与 3 月 16 日两期……</div>
+                </div>
+                <div class="chunk">
+                  <div class="chunk__head"><span class="mono">#2</span><span>第 2 章 &gt; 学费标准</span><span>·</span><span>412 字</span></div>
+                  <div class="chunk__text">全课程周期 16 周，学费 8,980 元（含教材与实验环境）。3 月 2 日前报名立减 800 元，老学员续费再减 500 元……</div>
+                </div>
+                <div class="chunk">
+                  <div class="chunk__head"><span class="mono">#3</span><span>第 3 章 &gt; 退款规则</span><span>·</span><span>198 字</span></div>
+                  <div class="chunk__text">开课前 7 日以上申请全额退款；开课后 4 周内可退 50%；超过 4 周不退费，但可申请转班一次……</div>
+                </div>
+
+                <div>
+                  <div class="ui-section-title" style="font-size:11px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--app-text-faint);margin-bottom:7px">审核意见（驳回时必填）</div>
+                  <textarea class="textarea" placeholder="请写明驳回原因，审核意见会写入操作审计并对上传人可见"></textarea>
+                </div>
+              </div>
+              <div class="panel__foot" style="display:flex;align-items:center;gap:8px">
+                <button class="btn btn--primary">通过并发布</button>
+                <button class="btn btn--danger">驳回</button>
+                <button class="btn">退回上传人修改</button>
+                <span class="spacer"></span>
+                <span class="small faint">通过将触发重建索引，预计 40 秒</span>
+              </div>
+            </div>
+
+            <div class="note">
+              <span class="note__badge">改</span>
+              <span><b>相对现状的改动：</b>审核动作从「详情抽屉里的按钮」提升为<b>独立审核台页面</b>：左侧待审队列常驻，右侧并排看状态机 + 切片正文 + 意见输入，一屏完成判断，不用在抽屉里反复开合。驳回意见在这里直接写，不弹第二个弹窗。</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 切片管理 ============ -->
+    <section class="screen" id="screen-chunks">
+      <div class="ui-page">
+        <div class="phead">
+          <div class="phead__text">
+            <span class="eyebrow">内容治理</span>
+            <h1 class="ptitle">切片管理</h1>
+            <p class="pdesc">切块质量直接决定回答质量。表格截断、标题丢失这类坏切片在这里修，而不是删整份资料重来。</p>
+          </div>
+          <div class="phead__actions">
+            <div class="field"><span class="field__txt">知识库</span><span>营销助手库 ▾</span></div>
+            <div class="field field--wide"><span class="field__txt">⌕</span><span>搜索切片正文</span></div>
+          </div>
+        </div>
+
+        <div class="split" style="grid-template-columns:300px minmax(0,1fr)">
+          <div class="queue">
+            <div class="queue__head"><span style="font-size:13px;font-weight:650;color:var(--app-text-strong)">资料列表</span><span class="pill pill--mute">128</span></div>
+            <div class="queue__list">
+              <button class="qitem is-on"><div class="qitem__top"><span class="qitem__title">2026 春季招生简章</span></div><div class="qitem__meta"><span>48 切片</span><span>26 页</span></div></button>
+              <button class="qitem"><div class="qitem__top"><span class="qitem__title">课程价格表（2026 春季）</span></div><div class="qitem__meta"><span>31 切片</span><span>—</span></div></button>
+              <button class="qitem"><div class="qitem__top"><span class="qitem__title">师资介绍与试听课安排</span></div><div class="qitem__meta"><span>57 切片</span><span>14 页</span></div></button>
+              <button class="qitem"><div class="qitem__top"><span class="qitem__title">退费政策说明</span></div><div class="qitem__meta"><span>12 切片</span><span>—</span></div></button>
+              <button class="qitem"><div class="qitem__top"><span class="qitem__title">在线课程常见问题</span></div><div class="qitem__meta"><span>86 切片</span><span>—</span></div></button>
+            </div>
+          </div>
+
+          <div class="panel panel--flush">
+            <div class="panel__head">
+              <span class="panel__title">2026 春季招生简章 · 切片（48）</span>
+              <span class="panel__hint">改完需重新提交审核并重建索引才生效</span>
+            </div>
+            <div class="tablewrap">
+              <table class="tbl">
+                <thead>
+                  <tr>
+                    <th style="width:60px">序号</th>
+                    <th style="width:200px">标题路径</th>
+                    <th style="width:70px">页码</th>
+                    <th class="num" style="width:70px">字数</th>
+                    <th>正文</th>
+                    <th style="width:88px">状态</th>
+                    <th style="width:120px;text-align:right">操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="mono">#1</td><td>第 1 章 &gt; 招生总则</td><td class="num">1</td><td class="num">284</td>
+                    <td><div class="truncate">2026 年春季学期开设 Python 后端、数据分析、机器学习三个方向的课程，班级规模控制在 30 人以内……</div></td>
+                    <td><span class="pill pill--ok">启用</span></td>
+                    <td><div class="rowacts"><button class="btn--link">编辑</button><button class="btn--link" style="color:var(--app-warning-text)">禁用</button></div></td>
+                  </tr>
+                  <tr>
+                    <td class="mono">#2</td><td>第 2 章 &gt; 学费标准</td><td class="num">3</td><td class="num">412</td>
+                    <td><div class="truncate">全课程周期 16 周，学费 8,980 元（含教材与实验环境）。3 月 2 日前报名立减 800 元，老学员续费再减 500 元……</div></td>
+                    <td><span class="pill pill--ok">启用</span></td>
+                    <td><div class="rowacts"><button class="btn--link">编辑</button><button class="btn--link" style="color:var(--app-warning-text)">禁用</button></div></td>
+                  </tr>
+                  <tr>
+                    <td class="mono">#3</td><td>第 2 章 &gt; 学费标准</td><td class="num">3</td><td class="num">96</td>
+                    <td><div class="truncate" style="color:var(--app-warning-text)">Table 2-1 Price List | 8980 | 800 | 500 | —— 表格被截断，字段错位</div></td>
+                    <td><span class="pill pill--warn">待修</span></td>
+                    <td><div class="rowacts"><button class="btn--link" style="font-weight:650">编辑</button><button class="btn--link" style="color:var(--app-warning-text)">禁用</button></div></td>
+                  </tr>
+                  <tr>
+                    <td class="mono">#4</td><td>第 3 章 &gt; 退款规则</td><td class="num">5</td><td class="num">198</td>
+                    <td><div class="truncate">开课前 7 日以上申请全额退款；开课后 4 周内可退 50%；超过 4 周不退费，但可申请转班一次……</div></td>
+                    <td><span class="pill pill--ok">启用</span></td>
+                    <td><div class="rowacts"><button class="btn--link">编辑</button><button class="btn--link" style="color:var(--app-warning-text)">禁用</button></div></td>
+                  </tr>
+                  <tr>
+                    <td class="mono">#5</td><td>—</td><td class="num">7</td><td class="num">12</td>
+                    <td><div class="truncate" style="color:var(--app-warning-text)">（空切片，无有效正文）</div></td>
+                    <td><span class="pill pill--danger">已禁用</span></td>
+                    <td><div class="rowacts"><button class="btn--link">编辑</button><button class="btn--link" style="color:var(--app-accent)">启用</button></div></td>
+                  </tr>
+                  <tr>
+                    <td class="mono">#6</td><td>第 5 章 &gt; 就业保障</td><td class="num">11</td><td class="num">365</td>
+                    <td><div class="truncate">完成全部课程并通过结业考核的学员，可获得内推面试机会……</div></td>
+                    <td><span class="pill pill--ok">启用</span></td>
+                    <td><div class="rowacts"><button class="btn--link">编辑</button><button class="btn--link" style="color:var(--app-warning-text)">禁用</button></div></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="panel__foot pager">
+              <span>共 48 条 · 2 条待修</span>
+              <div class="pager__pages"><button class="pg" disabled>‹</button><button class="pg is-on">1</button><button class="pg">2</button><button class="pg">…</button><button class="pg">5</button><button class="pg">›</button></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="note">
+          <span class="note__badge">改</span>
+          <span><b>相对现状的改动：</b>切片编辑从「详情抽屉 → 弹窗」的两层嵌套提升为<b>独立页面</b>：左选资料、右看切片，单层直达。表格新增「标题路径缺失」与「空切片」的可视标记，配合溯源预览一起看。编辑后统一提示「需重新提交审核并重建索引才生效」。</span>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- ============ 检索调试台 ============ -->
+    <section class="screen" id="screen-retrieval">
+      <div class="ui-page">
+        <div class="phead">
+          <div class="phead__text">
+            <span class="eyebrow">检索与索引</span>
+            <h1 class="ptitle">检索调试台</h1>
+            <p class="pdesc">向量库是黑盒。输入问题就能看到召回片段与分数，上传完的資料质量当场可验收，阈值调优也有依据。</p>
+          </div>
+          <div class="phead__actions">
+            <div class="field"><span class="field__txt">知识库</span><span>营销助手库 ▾</span></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel__body" style="display:flex;flex-direction:column;gap:14px">
+            <textarea class="textarea" style="min-height:64px;font-size:13.5px">课程价格是多少？有哪些优惠？</textarea>
+            <div style="display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap">
+              <div>
+                <div class="faint small" style="margin-bottom:5px">返回条数 topK</div>
+                <div class="field">5</div>
+              </div>
+              <div>
+                <div class="faint small" style="margin-bottom:5px">相似度阈值（可覆盖线上值）</div>
+                <div class="field">0.35</div>
+              </div>
+              <div style="flex:1"></div>
+              <span class="small faint">生效版本 v12 · 线上阈值 0.35 · 线上 topK 5</span>
+              <button class="btn btn--primary">开始检索</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="note">
+          <span class="note__badge">注</span>
+          <span>只做向量检索，<b>不调用大模型</b>。低于阈值的片段会标为「未过阈值」，用来判断是资料没进库还是阈值设太高。</span>
+        </div>
+
+        <div class="panel panel--flush">
+          <div class="panel__head">
+            <span class="panel__title">召回结果</span>
+            <span class="panel__hint">命中 4 条 · 生效版本 v12 · 阈值 0.35 · topK 5</span>
+          </div>
+          <div class="panel__body" style="display:flex;flex-direction:column;gap:12px">
+            <div class="chunk">
+              <div class="chunk__head"><b style="font-size:12.5px;color:var(--app-text-strong)">课程价格表（2026 春季）</b><span>第 2 章 &gt; 学费标准</span><span>·</span><span>第 3 页</span><span class="spacer"></span><span class="pill pill--ok">过阈值</span></div>
+              <div class="score" style="margin:6px 0 8px"><div class="score__bar"><div class="score__fill" style="width:86%"></div></div><span class="score__num">0.86</span></div>
+              <div class="chunk__text">全课程周期 16 周，学费 8,980 元（含教材与实验环境）。3 月 2 日前报名立减 800 元……</div>
+            </div>
+            <div class="chunk">
+              <div class="chunk__head"><b style="font-size:12.5px;color:var(--app-text-strong)">2026 春季招生简章</b><span>第 2 章 &gt; 学费标准</span><span>·</span><span>第 3 页</span><span class="spacer"></span><span class="pill pill--ok">过阈值</span></div>
+              <div class="score" style="margin:6px 0 8px"><div class="score__bar"><div class="score__fill" style="width:78%"></div></div><span class="score__num">0.78</span></div>
+              <div class="chunk__text">全课程周期 16 周，学费 8,980 元（含教材与实验环境）。3 月 2 日前报名立减 800 元，老学员续费再减 500 元……</div>
+            </div>
+            <div class="chunk">
+              <div class="chunk__head"><b style="font-size:12.5px;color:var(--app-text-strong)">退费政策说明</b><span>第 3 章 &gt; 退款规则</span><span>·</span><span>第 5 页</span><span class="spacer"></span><span class="pill pill--ok">过阈值</span></div>
+              <div class="score" style="margin:6px 0 8px"><div class="score__bar"><div class="score__fill" style="width:52%"></div></div><span class="score__num">0.52</span></div>
+              <div class="chunk__text">开课前 7 日以上申请全额退款；开课后 4 周内可退 50%；超过 4 周不退费，但可申请转班一次……</div>
+            </div>
+            <div class="chunk">
+              <div class="chunk__head"><b style="font-size:12.5px;color:var(--app-text-strong)">在线课程常见问题</b><span>第 2 章 &gt; 费用</span><span>·</span><span>—</span><span class="spacer"></span><span class="pill pill--mute">未过阈值</span></div>
+              <div class="score" style="margin:6px 0 8px"><div class="score__bar"><div class="score__fill score__fill--low" style="width:28%"></div></div><span class="score__num">0.28</span></div>
+              <div class="chunk__text">问：学费可以开发票吗？答：可以，开课前联系班主任登记抬头……</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="note">
+          <span class="note__badge">改</span>
+          <span><b>相对现状的改动：</b>检索测试从「抽屉」提升为<b>独立页面</b>（它是核心验收场景，不该藏在抽屉里）。新增可视化分数条与「过阈值 / 未过阈值」区分，一眼看出是阈值问题还是资料问题。</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 索引健康 ============ -->
+    <section class="screen" id="screen-health">
+      <div class="ui-page">
+        <div class="phead">
+          <div class="phead__text">
+            <span class="eyebrow">检索与索引</span>
+            <h1 class="ptitle">索引健康</h1>
+            <p class="pdesc">索引缺失或模型加载失败时，线上表现是「助手突然什么都答不了」且后台无感。这里把故障显性化。</p>
+          </div>
+          <div class="phead__actions">
+            <button class="btn">全量重建</button>
+            <button class="btn btn--primary">切换生效版本</button>
+          </div>
+        </div>
+
+        <div class="grid grid--2">
+          <div class="panel panel--flush">
+            <div class="panel__head"><span class="panel__title">营销助手库 · sales_kb</span><span class="pill pill--ok">健康</span></div>
+            <div class="panel__body">
+              <div class="probe">
+                <div class="probe__row"><span class="probe__key">模型</span><span class="probe__val">paraphrase-multilingual-MiniLM-L12-v2</span></div>
+                <div class="probe__row"><span class="probe__key">向量维度</span><span class="probe__val">384</span></div>
+                <div class="probe__row"><span class="probe__key">生效版本</span><span class="probe__val">v12</span></div>
+                <div class="probe__row"><span class="probe__key">切片 / 资料数</span><span class="probe__val">3,412 / 128</span></div>
+                <div class="probe__row"><span class="probe__key">建库耗时</span><span class="probe__val">42.6 s</span></div>
+                <div class="probe__row"><span class="probe__key">最近建库时间</span><span class="probe__val">2026-12-12 08:15</span></div>
+                <div class="probe__row"><span class="probe__key">健康探针</span><span class="probe__val"><span class="pill pill--ok">检索可用</span></span></div>
+              </div>
+            </div>
+          </div>
+          <div class="panel panel--flush">
+            <div class="panel__head"><span class="panel__title">智能助教库 · teaching_kb</span><span class="pill pill--ok">健康</span></div>
+            <div class="panel__body">
+              <div class="probe">
+                <div class="probe__row"><span class="probe__key">模型</span><span class="probe__val">paraphrase-multilingual-MiniLM-L12-v2</span></div>
+                <div class="probe__row"><span class="probe__key">向量维度</span><span class="probe__val">384</span></div>
+                <div class="probe__row"><span class="probe__key">生效版本</span><span class="probe__val">v9</span></div>
+                <div class="probe__row"><span class="probe__key">切片 / 资料数</span><span class="probe__val">2,430 / 76</span></div>
+                <div class="probe__row"><span class="probe__key">建库耗时</span><span class="probe__val">38.1 s</span></div>
+                <div class="probe__row"><span class="probe__key">最近建库时间</span><span class="probe__val">2026-12-11 22:40</span></div>
+                <div class="probe__row"><span class="probe__key">健康探针</span><span class="probe__val"><span class="pill pill--ok">检索可用</span></span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel panel--flush">
+          <div class="panel__head"><span class="panel__title">索引版本</span><span class="panel__hint">切换生效版本即回滚，线上立即生效</span></div>
+          <div class="tablewrap">
+            <table class="tbl">
+              <thead>
+                <tr>
+                  <th style="width:90px">版本</th><th style="width:90px">状态</th><th style="width:180px">集合</th>
+                  <th style="width:220px">模型</th><th class="num" style="width:80px">维度</th>
+                  <th class="num" style="width:90px">切片数</th><th class="num" style="width:90px">资料数</th>
+                  <th class="num" style="width:110px">构建耗时</th><th style="width:160px">构建时间</th><th style="width:120px;text-align:right">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono">v12</td><td><span class="pill pill--ok">生效中</span></td><td class="mono">sales_kb</td>
+                  <td class="truncate" style="max-width:220px">paraphrase-multilingual-MiniLM-L12-v2</td>
+                  <td class="num">384</td><td class="num">3,412</td><td class="num">128</td><td class="num">42.6 s</td>
+                  <td class="mono">2026-12-12 08:15</td><td><div class="rowacts"><span class="faint small">当前生效</span></div></td>
+                </tr>
+                <tr>
+                  <td class="mono">v11</td><td><span class="pill pill--mute">历史</span></td><td class="mono">sales_kb</td>
+                  <td class="truncate" style="max-width:220px">paraphrase-multilingual-MiniLM-L12-v2</td>
+                  <td class="num">384</td><td class="num">3,365</td><td class="num">126</td><td class="num">41.9 s</td>
+                  <td class="mono">2026-12-10 16:02</td><td><div class="rowacts"><button class="btn--link">回滚到该版本</button></div></td>
+                </tr>
+                <tr>
+                  <td class="mono">v9</td><td><span class="pill pill--ok">生效中</span></td><td class="mono">teaching_kb</td>
+                  <td class="truncate" style="max-width:220px">paraphrase-multilingual-MiniLM-L12-v2</td>
+                  <td class="num">384</td><td class="num">2,430</td><td class="num">76</td><td class="num">38.1 s</td>
+                  <td class="mono">2026-12-11 22:40</td><td><div class="rowacts"><span class="faint small">当前生效</span></div></td>
+                </tr>
+                <tr>
+                  <td class="mono">v8</td><td><span class="pill pill--mute">历史</span></td><td class="mono">teaching_kb</td>
+                  <td class="truncate" style="max-width:220px">paraphrase-multilingual-MiniLM-L12-v2</td>
+                  <td class="num">384</td><td class="num">2,311</td><td class="num">74</td><td class="num">36.4 s</td>
+                  <td class="mono">2026-12-08 11:20</td><td><div class="rowacts"><button class="btn--link">回滚到该版本</button></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="note">
+          <span class="note__badge">改</span>
+          <span><b>相对现状的改动：</b>「库概览」原来挤在资料页顶部的一行 6 个小格子里，且「模型 / 维度」只显示「已就绪」不显示模型名。这里提升为<b>独立健康页</b>：两个库各一张探针卡 + 一张跨库版本表，模型名、维度、建库耗时全部展开显示。</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 检索配置 ============ -->
+    <section class="screen" id="screen-settings">
+      <div class="ui-page">
+        <div class="phead">
+          <div class="phead__text">
+            <span class="eyebrow">检索与索引</span>
+            <h1 class="ptitle">检索配置</h1>
+            <p class="pdesc">阈值与 topK 按知识库分别保存，保存后立即对线上检索生效，并写入操作审计。</p>
+          </div>
+        </div>
+
+        <div class="tabs">
+          <button class="tab is-on" onclick="switchTab(this,'cfg-sales')">营销助手库</button>
+          <button class="tab" onclick="switchTab(this,'cfg-teaching')">智能助教库</button>
+        </div>
+
+        <div class="tabpanel is-on" id="cfg-sales">
+          <div class="grid grid--21">
+            <div class="panel">
+              <div class="panel__body" style="display:flex;flex-direction:column;gap:16px">
+                <div>
+                  <div class="faint small" style="margin-bottom:6px">相似度阈值（0 ~ 1）</div>
+                  <div class="field" style="width:100%;height:38px;font-size:15px;font-weight:600">0.35</div>
+                  <p class="small faint" style="margin-top:6px">调高会更严格，召回变少但更准；调低会带出噪声片段。改动后建议在检索调试台复核。</p>
+                </div>
+                <div>
+                  <div class="faint small" style="margin-bottom:6px">返回条数 topK（1 ~ 20）</div>
+                  <div class="field" style="width:100%;height:38px;font-size:15px;font-weight:600">5</div>
+                  <p class="small faint" style="margin-top:6px">进入大模型的片段数量。调大增加上下文成本与干扰风险。</p>
+                </div>
+                <div style="display:flex;gap:8px">
+                  <button class="btn btn--primary">保存并生效</button>
+                  <button class="btn">恢复默认</button>
+                  <span class="spacer"></span>
+                  <span class="small faint" style="align-self:center">最近修改：admin · 2026-12-12 09:47</span>
+                </div>
+              </div>
+            </div>
+            <div class="panel panel--flush">
+              <div class="panel__head"><span class="panel__title">影响预览</span></div>
+              <div class="panel__body">
+                <div class="probe">
+                  <div class="probe__row"><span class="probe__key">当前阈值下命中</span><span class="probe__val">4 / 5</span></div>
+                  <div class="probe__row"><span class="probe__key">未过阈值</span><span class="probe__val">1</span></div>
+                  <div class="probe__row"><span class="probe__key">平均相似度</span><span class="probe__val">0.61</span></div>
+                  <div class="probe__row"><span class="probe__key">近 7 日零命中问法</span><span class="probe__val">3</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tabpanel" id="cfg-teaching">
+          <div class="panel">
+            <div class="panel__body" style="display:flex;flex-direction:column;gap:16px">
+              <div>
+                <div class="faint small" style="margin-bottom:6px">相似度阈值（0 ~ 1）</div>
+                <div class="field" style="width:100%;height:38px;font-size:15px;font-weight:600">0.45</div>
+              </div>
+              <div>
+                <div class="faint small" style="margin-bottom:6px">返回条数 topK（1 ~ 20）</div>
+                <div class="field" style="width:100%;height:38px;font-size:15px;font-weight:600">5</div>
+              </div>
+              <div style="display:flex;gap:8px">
+                <button class="btn btn--primary">保存并生效</button>
+                <span class="spacer"></span>
+                <span class="small faint" style="align-self:center">最近修改：admin · 2026-12-11 22:41</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="note">
+          <span class="note__badge">改</span>
+          <span><b>相对现状的改动：</b>检索配置从「抽屉」提升为<b>独立页面并按库分 Tab</b>（两库阈值本来就不同：营销 0.35 / 助教 0.45，放一个抽屉里来回切容易存错库）。新增「影响预览」，改阈值前先看命中数变化。</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 账号与权限 ============ -->
+    <section class="screen" id="screen-users">
+      <div class="ui-page">
+        <div class="phead">
+          <div class="phead__text">
+            <span class="eyebrow">系统管理</span>
+            <h1 class="ptitle">账号与权限</h1>
+            <p class="pdesc">后台只有一种角色「管理人员」，所有账号按功能权限判断。真正的拦截始终在后端（403），前端只是不给无效入口。</p>
+          </div>
+          <div class="phead__actions"><button class="btn btn--primary">新建账号</button></div>
+        </div>
+
+        <div class="note note--warn">
+          <span class="note__badge">状态</span>
+          <span><b>本页后端接口尚未实现。</b>当前 <code class="mono">admin_users</code> 表与登录接口已在，账号 CRUD 接口待补；本页先出信息架构与权限矩阵，实现时按 02 文档 §7 冻结的 10 个权限键对齐。</span>
+        </div>
+
+        <div class="panel panel--flush">
+          <div class="panel__head"><span class="panel__title">管理员账号</span><span class="panel__hint">共 4 个</span></div>
+          <div class="tablewrap">
+            <table class="tbl">
+              <thead>
+                <tr>
+                  <th style="width:56px">ID</th><th style="width:130px">账号</th><th style="width:140px">显示名</th>
+                  <th style="width:200px">生效权限</th><th style="width:160px">最后登录</th><th style="width:110px;text-align:right">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td class="mono">adm_1</td><td><b>admin</b></td><td>系统管理员</td><td><span class="small">全部 10 项</span></td><td class="mono">2026-12-12 10:02</td><td><div class="rowacts"><button class="btn--link">改权限</button><button class="btn--link" style="color:var(--app-danger-text)">停用</button></div></td></tr>
+                <tr><td class="mono">adm_2</td><td><b>zhangsan</b></td><td>张 三</td><td><span class="pill pill--mute">kb.sales</span> <span class="pill pill--mute">kb.review</span></td><td class="mono">2026-12-12 08:40</td><td><div class="rowacts"><button class="btn--link">改权限</button><button class="btn--link" style="color:var(--app-danger-text)">停用</button></div></td></tr>
+                <tr><td class="mono">adm_3</td><td><b>lisi</b></td><td>李 四</td><td><span class="pill pill--mute">kb.teaching</span> <span class="pill pill--mute">kb.chunks</span></td><td class="mono">2026-12-11 16:20</td><td><div class="rowacts"><button class="btn--link">改权限</button><button class="btn--link" style="color:var(--app-danger-text)">停用</button></div></td></tr>
+                <tr><td class="mono">adm_4</td><td><b>wangwu</b></td><td>王 五</td><td><span class="pill pill--mute">audit</span> <span class="pill pill--mute">sales.conversations</span></td><td class="mono">2026-12-09 14:11</td><td><div class="rowacts"><button class="btn--link">改权限</button><button class="btn--link" style="color:var(--app-danger-text)">停用</button></div></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel panel--flush">
+          <div class="panel__head"><span class="panel__title">权限矩阵</span><span class="panel__hint">02 文档 §7 冻结的 10 个权限键</span></div>
+          <div class="tablewrap">
+            <table class="matrix">
+              <thead>
+                <tr><th>权限键</th><th>admin</th><th>zhangsan</th><th>lisi</th><th>wangwu</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>kb.sales · 营销助手资料库</td><td><span class="chk chk--on"></span></td><td><span class="chk chk--on"></span></td><td><span class="chk chk--off"></span></td><td><span class="chk chk--off"></span></td></tr>
+                <tr><td>kb.teaching · 智能助教资料库</td><td><span class="chk chk--on"></span></td><td><span class="chk chk--off"></span></td><td><span class="chk chk--on"></span></td><td><span class="chk chk--off"></span></td></tr>
+                <tr><td>kb.review · 资料审核</td><td><span class="chk chk--on"></span></td><td><span class="chk chk--on"></span></td><td><span class="chk chk--off"></span></td><td><span class="chk chk--off"></span></td></tr>
+                <tr><td>kb.chunks · 切片管理</td><td><span class="chk chk--on"></span></td><td><span class="chk chk--off"></span></td><td><span class="chk chk--on"></span></td><td><span class="chk chk--off"></span></td></tr>
+                <tr><td>kb.settings · 检索配置</td><td><span class="chk chk--on"></span></td><td><span class="chk chk--off"></span></td><td><span class="chk chk--off"></span></td><td><span class="chk chk--off"></span></td></tr>
+                <tr><td>kb.overview · 库概览</td><td><span class="chk chk--on"></span></td><td><span class="chk chk--off"></span></td><td><span class="chk chk--off"></span></td><td><span class="chk chk--off"></span></td></tr>
+                <tr><td>audit · 操作审计</td><td><span class="chk chk--on"></span></td><td><span class="chk chk--off"></span></td><td><span class="chk chk--off"></span></td><td><span class="chk chk--on"></span></td></tr>
+                <tr><td>users · 账号管理</td><td><span class="chk chk--on"></span></td><td><span class="chk chk--off"></span></td><td><span class="chk chk--off"></span></td><td><span class="chk chk--off"></span></td></tr>
+                <tr><td>sales.conversations · 会话查看</td><td><span class="chk chk--on"></span></td><td><span class="chk chk--off"></span></td><td><span class="chk chk--off"></span></td><td><span class="chk chk--on"></span></td></tr>
+                <tr><td>sales.leads · 线索查看</td><td><span class="chk chk--on"></span></td><td><span class="chk chk--off"></span></td><td><span class="chk chk--off"></span></td><td><span class="chk chk--on"></span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 操作审计 ============ -->
+    <section class="screen" id="screen-audit">
+      <div class="ui-page">
+        <div class="phead">
+          <div class="phead__text">
+            <span class="eyebrow">系统管理</span>
+            <h1 class="ptitle">操作审计</h1>
+            <p class="pdesc">上传、审核、编辑、删除、回滚、改配置都是高影响操作。这里能定位「谁、什么时候、改了什么」。只记元信息，不记资料正文。</p>
+          </div>
+        </div>
+
+        <div class="note note--warn">
+          <span class="note__badge">状态</span>
+          <span><b>本页后端接口尚未实现。</b>当前 <code class="mono">admin_audit_logs</code> 表已在，查询接口待补；页面结构先定下来，实现时按「操作人 / 动作 / 时间」三维筛选。</span>
+        </div>
+
+        <div class="toolbar">
+          <div class="field"><span class="field__txt">操作人</span><span>全部 ▾</span></div>
+          <div class="field"><span class="field__txt">动作</span><span>全部 ▾</span></div>
+          <div class="field"><span class="field__txt">时间范围</span><span>近 7 天 ▾</span></div>
+          <div class="field field--wide"><span class="field__txt">⌕</span><span>搜索目标</span></div>
+          <button class="btn btn--sm">重置</button>
+        </div>
+
+        <div class="panel panel--flush">
+          <div class="tablewrap">
+            <table class="tbl">
+              <thead>
+                <tr>
+                  <th style="width:200px">时间</th><th style="width:110px">操作人</th><th style="width:150px">动作</th>
+                  <th style="width:200px">目标</th><th>变更内容</th><th style="width:150px">Trace</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td class="mono">2026-12-12 10:02:11</td><td>admin</td><td><span class="pill pill--ok">审核通过</span></td><td class="mono small">课程价格表</td><td class="small">pending_review → published，触发索引重建 v12</td><td class="mono small">a3f9c2e17b04</td></tr>
+                <tr><td class="mono">2026-12-12 09:47:38</td><td>admin</td><td><span class="pill pill--accent">修改配置</span></td><td class="mono small">sales_kb 阈值</td><td class="small">threshold 0.35 → 0.38</td><td class="mono small">7b2e14d9a3f8</td></tr>
+                <tr><td class="mono">2026-12-12 09:20:02</td><td>admin</td><td><span class="pill pill--warn">切换版本</span></td><td class="mono small">sales_kb</td><td class="small">生效版本 v11 → v12</td><td class="mono small">c81d5f0a7e33</td></tr>
+                <tr><td class="mono">2026-12-11 17:25:44</td><td>zhangsan</td><td><span class="pill pill--accent">上传资料</span></td><td class="mono small">师资介绍.pdf</td><td class="small">4.2 MB · 14 页 · 57 切片</td><td class="mono small">d20a7f5c9b41</td></tr>
+                <tr><td class="mono">2026-12-11 16:20:19</td><td>lisi</td><td><span class="pill pill--accent">上传资料</span></td><td class="mono small">数据结构第5章.md</td><td class="small">210 KB · 64 切片</td><td class="mono small">e91c4b8a0d27</td></tr>
+                <tr><td class="mono">2026-12-10 11:44:55</td><td>zhangsan</td><td><span class="pill pill--danger">删除资料</span></td><td class="mono small">过期课程宣传页</td><td class="small">已删除并重建索引 v11</td><td class="mono small">f14d2c9b6a08</td></tr>
+                <tr><td class="mono">2026-12-09 15:48:30</td><td>lisi</td><td><span class="pill pill--accent">编辑切片</span></td><td class="mono small">在线课程常见问题</td><td class="small">切片 #17 正文已修改，需重新提审</td><td class="mono small">a08e5f1c3b92</td></tr>
+                <tr><td class="mono">2026-12-08 09:14:07</td><td>zhangsan</td><td><span class="pill pill--danger">驳回资料</span></td><td class="mono small">双十一活动宣传页</td><td class="small">意见：价格表述与线上报价不一致，请核对后再提交</td><td class="mono small">b73c9a2e5d10</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="panel__foot pager"><span>共 1,284 条审计记录</span><div class="pager__pages"><button class="pg" disabled>‹</button><button class="pg is-on">1</button><button class="pg">2</button><button class="pg">3</button><button class="pg">…</button><button class="pg">129</button><button class="pg">›</button></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 营销会话与线索 ============ -->
+    <section class="screen" id="screen-conversations">
+      <div class="ui-page">
+        <div class="phead">
+          <div class="phead__text">
+            <span class="eyebrow">系统管理</span>
+            <h1 class="ptitle">营销会话与线索</h1>
+            <p class="pdesc">资料库改动的效果最终体现在会话与留资上。检索测试验证「能不能召回」，这里验证「线上实际有没有被引用」。</p>
+          </div>
+        </div>
+
+        <div class="note note--warn">
+          <span class="note__badge">状态</span>
+          <span><b>本页后端接口尚未实现，且为只读模块。</b>后台只读 <code class="mono">sales_messages</code> 与 <code class="mono">leads</code>，写入仍归营销客服上下文；手机号与微信号在<b>接口层</b>脱敏，前端不做二次处理。</span>
+        </div>
+
+        <div class="tabs">
+          <button class="tab is-on" onclick="switchTab(this,'tab-conv')">会话列表</button>
+          <button class="tab" onclick="switchTab(this,'tab-leads')">线索列表</button>
+        </div>
+
+        <div class="tabpanel is-on" id="tab-conv">
+          <div class="toolbar">
+            <div class="field field--wide"><span class="field__txt">⌕</span><span>搜索首问内容</span></div>
+            <div class="field"><span class="field__txt">时间范围</span><span>近 7 天 ▾</span></div>
+            <div class="field"><span class="field__txt">是否引用资料</span><span>全部 ▾</span></div>
+            <button class="btn btn--sm">重置</button>
+          </div>
+          <div class="panel panel--flush">
+            <div class="tablewrap">
+              <table class="tbl">
+                <thead>
+                  <tr>
+                    <th style="width:220px">会话 ID</th><th style="width:120px">用户</th><th class="num" style="width:80px">轮次</th>
+                    <th>首问</th><th style="width:190px">最后活跃</th><th style="width:130px">引用来源</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td class="mono">conv_8f3a2c1d</td><td><span class="faint small">游客</span></td><td class="num">12</td><td><div class="truncate">课程价格是多少？有哪些优惠？</div></td><td class="mono">2026-12-12 09:58</td><td><span class="pill pill--ok">kb 3 条</span><span class="pill pill--mute">faq 2 条</span></td></tr>
+                  <tr><td class="mono">conv_5c9b7e42</td><td>张先生</td><td class="num">6</td><td><div class="truncate">python 后端班还有名额吗</div></td><td class="mono">2026-12-12 09:41</td><td><span class="pill pill--ok">kb 2 条</span><span class="pill pill--mute">faq 1 条</span></td></tr>
+                  <tr><td class="mono">conv_1d4e8a06</td><td><span class="faint small">游客</span></td><td class="num">3</td><td><div class="truncate">退费政策是怎么规定的</div></td><td class="mono">2026-12-12 08:15</td><td><span class="pill pill--ok">kb 1 条</span></td></tr>
+                  <tr><td class="mono">conv_a7b3c9d5</td><td>李女士</td><td class="num">21</td><td><div class="truncate">助教能按章节讲高数吗</div></td><td class="mono">2026-12-11 22:36</td><td><span class="pill pill--mute">faq 4 条</span></td></tr>
+                  <tr><td class="mono">conv_2e6f4b18</td><td><span class="faint small">游客</span></td><td class="num">1</td><td><div class="truncate">怎么报名</div></td><td class="mono">2026-12-11 20:52</td><td><span class="pill pill--mute">faq 1 条</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="panel__foot pager"><span>共 342 个会话</span><div class="pager__pages"><button class="pg" disabled>‹</button><button class="pg is-on">1</button><button class="pg">2</button><button class="pg">…</button><button class="pg">35</button><button class="pg">›</button></div></div>
+          </div>
+        </div>
+
+        <div class="tabpanel" id="tab-leads">
+          <div class="toolbar">
+            <div class="field"><span class="field__txt">状态</span><span>全部 ▾</span></div>
+            <div class="field"><span class="field__txt">渠道</span><span>全部 ▾</span></div>
+            <div class="field"><span class="field__txt">时间范围</span><span>近 30 天 ▾</span></div>
+            <button class="btn btn--sm">重置</button>
+          </div>
+          <div class="panel panel--flush">
+            <div class="tablewrap">
+              <table class="tbl">
+                <thead>
+                  <tr>
+                    <th style="width:180px">线索 ID</th><th style="width:140px">手机号</th><th style="width:130px">微信号</th>
+                    <th style="width:150px">意向方向</th><th style="width:120px">渠道</th><th style="width:100px">状态</th>
+                    <th style="width:90px">VIP</th><th style="width:150px">创建时间</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td class="mono">lead_3f8a2c1d</td><td class="mono">138****8000</td><td class="mono">z***_01</td><td>Python 后端</td><td>知乎</td><td><span class="pill pill--accent">新线索</span></td><td><span class="faint small">否</span></td><td class="mono">2026-12-12 09:45</td></tr>
+                  <tr><td class="mono">lead_7c1b9e42</td><td class="mono">139****2261</td><td class="mono">l***_sky</td><td>数据分析</td><td>小红书</td><td><span class="pill pill--ok">已跟进</span></td><td><span class="small">是</span></td><td class="mono">2026-12-11 15:20</td></tr>
+                  <tr><td class="mono">lead_9d5e4a06</td><td class="mono">137****5518</td><td class="mono">w***_2024</td><td>机器学习</td><td>官网</td><td><span class="pill pill--ok">已跟进</span></td><td><span class="small">是</span></td><td class="mono">2026-12-10 11:03</td></tr>
+                  <tr><td class="mono">lead_2a4f8c18</td><td class="mono">135****9043</td><td class="mono">m***_q</td><td>前端开发</td><td>抖音</td><td><span class="pill pill--mute">已关闭</span></td><td><span class="faint small">否</span></td><td class="mono">2026-12-08 16:37</td></tr>
+                  <tr><td class="mono">lead_6b3e9d70</td><td class="mono">136****1174</td><td class="mono">h***_k</td><td>产品经理</td><td>知乎</td><td><span class="pill pill--accent">新线索</span></td><td><span class="faint small">否</span></td><td class="mono">2026-12-08 10:12</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="panel__foot pager"><span>共 128 条线索 · 本周新增 34</span><div class="pager__pages"><button class="pg" disabled>‹</button><button class="pg is-on">1</button><button class="pg">2</button><button class="pg">3</button><button class="pg">›</button></div></div>
+          </div>
+        </div>
+
+        <div class="note">
+          <span class="note__badge">改</span>
+          <span><b>相对现状的改动：</b>新增「引用来源」维度（faq / kb 分开计数）——这是整个后台的闭环关键：上传的资料到底有没有被线上助手引用过，靠这一列一眼看出来，而不是靠翻日志。</span>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+
+</div>
+<script>
+
+function showScreen(id){
+  try { if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id); } catch (e) {}
+  document.querySelectorAll('.screen').forEach(function(s){
+    s.classList.toggle('is-on', s.id === id);
+  });
+  document.querySelectorAll('.navitem').forEach(function(n){
+    n.classList.toggle('is-active', n.getAttribute('data-target') === id);
+  });
+  var app = document.getElementById('app');
+  app.classList.toggle('is-login', id === 'screen-login');
+  var active = document.querySelector('.navitem[data-target="' + id + '"]');
+  var crumb = document.getElementById('crumb');
+  if (crumb) {
+    crumb.innerHTML = '<span>后台</span><span>/</span><b>' + ((active && active.getAttribute('data-crumb')) || '工作台') + '</b>';
+  }
+  topFix();
+}
+
+function topFix(){
+  window.scrollTo(0, 0);
+  var list = [document.documentElement, document.body, document.querySelector('.app'), document.querySelector('.workspace')];
+  list.forEach(function(el){ if (el) el.scrollTop = 0; });
+}
+
+function switchTab(btn, panelId){
+  var tabs = btn.parentElement.querySelectorAll('.tab');
+  tabs.forEach(function(t){ t.classList.remove('is-on'); });
+  btn.classList.add('is-on');
+  var scope = document.getElementById(btn.closest('.ui-page').id);
+  scope.querySelectorAll('.tabpanel').forEach(function(p){
+    p.classList.toggle('is-on', p.id === panelId);
+  });
+}
+
+document.getElementById('themeBtn').addEventListener('click', function(){
+  document.documentElement.classList.toggle('dark');
+});
+
+document.querySelectorAll('.navitem').forEach(function(item){
+  item.addEventListener('click', function(){
+    showScreen(item.getAttribute('data-target'));
+  });
+});
+
+document.querySelectorAll('.seg').forEach(function(seg){
+  seg.addEventListener('click', function(){
+    var group = seg.parentElement;
+    group.querySelectorAll('.seg').forEach(function(s){ s.classList.remove('is-on'); });
+    seg.classList.add('is-on');
+  });
+});
+
+document.querySelectorAll('.qitem').forEach(function(item){
+  item.addEventListener('click', function(){
+    var group = item.parentElement;
+    group.querySelectorAll('.qitem').forEach(function(q){ q.classList.remove('is-on'); });
+    item.classList.add('is-on');
+  });
+});
+
+(function init(){
+  var initial = (location.hash || '').replace('#', '');
+  if (initial && document.getElementById(initial)) showScreen(initial);
+  window.addEventListener('hashchange', function(){
+    var h = (location.hash || '').replace('#', '');
+    if (h && document.getElementById(h)) showScreen(h);
+  });
+  window.addEventListener('load', topFix);
+  setTimeout(topFix, 120);
+})();
+
+</script>
+</body>
+</html>

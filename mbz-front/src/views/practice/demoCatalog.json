@@ -1,0 +1,30 @@
+{
+  "studentId": "9300001",
+  "course": { "id": "9300101", "title": "Python 基础 · 数据结构与流程控制" },
+  "materials": [
+    {
+      "videoId": "9300201", "chapterId": "9300301", "title": "序列、索引与切片",
+      "durationSeconds": 1092.25, "sortOrder": 1, "completed": true,
+      "courseDocument": "Python 列表是可变序列，元组是不可变序列。索引从零开始，负索引从尾部计数。切片包含起点，不包含终点；步长可以为负，但不能为零。append 把一个对象添加到列表尾部，extend 逐个添加可迭代对象中的元素。列表浅拷贝创建新外层列表，但共享内部的可变对象。",
+      "summary": "比较列表和元组的可变性，分析正负索引与切片边界，说明 append、extend 与浅拷贝的区别。"
+    },
+    {
+      "videoId": "9300202", "chapterId": "9300301", "title": "条件判断与循环计数",
+      "durationSeconds": 1080.125, "sortOrder": 2, "completed": true,
+      "courseDocument": "for 循环逐个遍历序列。计数器通常从零开始，满足条件才增加。空列表不会进入循环体；重复出现的值按位置分别计数。\n\n```python\ndef count_positive(values):\n    total = 0\n    for value in values:\n        if value > 0:\n            total += 1\n    return total\n\ndef describe(values):\n    count = count_positive(values)\n    if count == 0:\n        return 'none'\n    if count == 1:\n        return 'one'\n    return 'many'\nprint(describe([0, 1, 2]))\n```",
+      "summary": "循环计数需区分正数、零与负数。空列表返回零，重复正数分别计数。"
+    },
+    {
+      "videoId": "9300203", "chapterId": "9300301", "title": "字典、集合与去重",
+      "durationSeconds": 960.5, "sortOrder": 3, "completed": true,
+      "courseDocument": "字典将可哈希的键映射到值，保留插入顺序。get 可以为缺失键提供默认值。集合存放唯一且可哈希的元素，不应依赖遍历顺序。交集保留共有元素，并集保留所有元素，差集保留只在左侧集合中的元素。若要按原顺序去重，可在遍历时用集合记录已见元素。",
+      "summary": "字典的键需要可哈希，缺失键可用 get 提供默认值。集合支持交集、并集、差集。按原顺序去重时可用集合记录已见元素。"
+    },
+    {
+      "videoId": "9300204", "chapterId": "9300301", "title": "异常处理与资源清理",
+      "durationSeconds": 720, "sortOrder": 4, "completed": false,
+      "courseDocument": "try 块执行可能失败的操作，except 应捕获具体异常，else 在无异常时执行，finally 用于清理资源。with 通过上下文管理器管理资源生命周期。",
+      "summary": "区别 try、except、else 和 finally 的执行时机，使用 with 管理文件和其他资源。"
+    }
+  ]
+}

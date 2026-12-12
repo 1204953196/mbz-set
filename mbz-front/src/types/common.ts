@@ -50,6 +50,7 @@ export interface ReferenceAnswer {
 }
 
 export interface Question {
+  reviewDegraded?: boolean;
   questionId: string
   questionType: QuestionType
   videoId?: string | null

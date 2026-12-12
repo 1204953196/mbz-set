@@ -110,7 +110,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: "",
         name: "practice",
-        component: () => import("@/views/placeholder/PracticePlaceholder.vue"),
+        component: () => import("@/views/practice/PracticeView.vue"),
         meta: { title: "自主练习", requiresAuth: true }
       }
     ]
@@ -123,7 +123,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: "",
         name: "exam",
-        component: () => import("@/views/placeholder/ExamPlaceholder.vue"),
+        component: () => import("@/views/practice/ExamView.vue"),
         meta: { title: "章节考试", requiresAuth: true }
       }
     ]

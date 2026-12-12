@@ -12,6 +12,11 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      "/practice-upstream": {
+        target: "https://www.mbz-edu.cn",
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/practice-upstream/, "")
+      },
       "/api": {
         target: "http://127.0.0.1:8000",
         changeOrigin: true

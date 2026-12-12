@@ -1,41 +1,50 @@
-/**
- * practice 域 store **骨架**（组长按任务卡 §3 建骨架，实现由组员1 补全）。
- */
-
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { computed, ref, watch } from "vue";
 
-import type { AnswerValue, GradeResult, Question } from "@/types";
+import { practiceCatalog, type PurchasedCourse } from "@/api/practiceCatalog";
+import { usePortalStore } from "@/stores/portal";
+import demo from "@/views/practice/demoCatalog.json";
 
+/** 仅在本次工作台会话中保存课程 token，两个页面共享同一连接。 */
 export const usePracticeStore = defineStore("practice", () => {
-  const loading = ref<boolean>(false);
-  const error = ref<string>("");
-  const practiceId = ref<string>("");
-  const questions = ref<Question[]>([]);
-  const answers = ref<Record<string, AnswerValue>>({});
-  const results = ref<GradeResult[]>([]);
-  const totalScore = ref<number | null>(null);
+  const token = ref("");
+  const connectedStudent = ref("");
+  const connectedCourses = ref<PurchasedCourse[]>([]);
+  const portal = usePortalStore();
+  // 真实数据模式在练习和考试之间共享，连接失败后仍停留在真实模式。
+  const liveRequested = ref(false);
+  const demoMode = computed(() => import.meta.env.DEV && portal.account === "admin" && !liveRequested.value && !token.value);
+  const studentId = computed(() => demoMode.value ? demo.studentId : connectedStudent.value);
+  const courses = computed(() => demoMode.value ? [demo.course] : connectedCourses.value);
+  let revision = 0;
 
-  function reset(): void {
-    loading.value = false;
-    error.value = "";
-    practiceId.value = "";
-    questions.value = [];
-    answers.value = {};
-    results.value = [];
-    totalScore.value = null;
+  function disconnect(): void {
+    revision++;
+    token.value = "";
+    connectedStudent.value = "";
+    connectedCourses.value = [];
   }
 
-  // TODO(组员1)：接入 practice 域 6 个接口
-  async function start(_videoIds: string[]): Promise<void> {
-    return undefined;
+  async function connect(value: string): Promise<void> {
+    const current = ++revision;
+    const [student, purchased] = await Promise.all([
+      practiceCatalog.session(value), practiceCatalog.courses(value)
+    ]);
+    if (current !== revision || !portal.isLoggedIn) return;
+    token.value = value;
+    connectedStudent.value = student;
+    connectedCourses.value = purchased;
   }
 
-  async function submit(): Promise<void> {
-    return undefined;
+  function requestLiveCourses(): void {
+    liveRequested.value = true;
   }
 
-  return { loading, error, practiceId, questions, answers, results, totalScore, start, submit, reset };
+  watch(() => portal.account, () => {
+    disconnect();
+    liveRequested.value = false;
+  }, { flush: "sync" });
+  return { token, studentId, courses, demoMode, connect, disconnect, requestLiveCourses };
 });
 
 export default usePracticeStore;
