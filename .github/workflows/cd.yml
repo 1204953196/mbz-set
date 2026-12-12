@@ -72,7 +72,16 @@ jobs:
             }
 
             echo "== 同步源码到 $MBZ_TAG =="
-            git -C repo fetch --force --tags origin
+            # 国内到 github.com 的 TLS 经常抖动（GnuTLS recv error -110），强制 HTTP/1.1 并重试
+            for i in 1 2 3 4 5; do
+              if git -C repo -c http.version=HTTP/1.1 fetch --force --tags origin; then
+                echo "git fetch ok (attempt $i)"
+                break
+              fi
+              echo "git fetch 第 $i 次失败，5 秒后重试"
+              sleep 5
+              if [ "$i" = "5" ]; then echo "git fetch 连续失败，放弃"; exit 1; fi
+            done
             git -C repo checkout --force "$MBZ_TAG"
             git -C repo describe --tags
 
