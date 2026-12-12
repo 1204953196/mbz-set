@@ -45,6 +45,13 @@ jobs:
             sleep 2
           done
 
+      - name: DEBUG inspect users
+        run: |
+          docker exec mbz-mysql mysql -uroot -proot -e "SELECT user, host, plugin FROM mysql.user ORDER BY user, host;"
+          docker exec mbz-mysql mysql -uroot -proot -e "SHOW DATABASES;"
+          echo "--- container-side mbz login ---"
+          docker exec mbz-mysql mysql -umbz -pmbzpass -e "SELECT CURRENT_USER();" || echo "container mbz login FAILED"
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -56,6 +63,21 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r requirements-dev.txt
           pip install -e .
+
+      - name: DEBUG runner pymysql
+        run: |
+          python - <<'PY'
+          import pymysql, traceback
+          try:
+              c = pymysql.connect(host="127.0.0.1", port=3306, user="mbz", password="mbzpass", database="mbz_test")
+              with c.cursor() as cur:
+                  cur.execute("SELECT CURRENT_USER()")
+                  print("runner mbz login OK", cur.fetchone())
+              c.close()
+          except Exception as e:
+              print("runner mbz login FAILED:", repr(e))
+              traceback.print_exc()
+          PY
 
       - name: Ruff
         run: ruff check .
