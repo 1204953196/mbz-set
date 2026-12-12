@@ -74,4 +74,25 @@ jobs:
             docker compose pull
             docker compose up -d
             docker image prune -f
+            # 清理被取代的旧标签镜像：每个仓库只保留「当前发布版本 + 最近一个历史版本」。
+            # docker image prune -f 只回收无标签的悬空层，而每个发布版本都带着自己的 tag，
+            # 历史镜像不会被自动清掉——一个后端镜像 11.1GB，不清理的话两三次发版就把磁盘写满。
+            REPO="ghcr.io/${{ github.repository }}"
+            # 运行中容器正在用的镜像 ID 永远不删（即使它排在保留名单之外）。
+            used_ids=$(docker inspect -f '{{.Image}}' $(docker ps -q) 2>/dev/null | tr '\n' ' ')
+            for svc in mbz-back mbz-front mbz-back-front mbz-milvus; do
+              # 按创建时间倒序，同一镜像可能挂多个 tag，先按 ID 去重再取「最新两个」之外的。
+              old_ids=$(docker images "$REPO/$svc" --no-trunc --format '{{.CreatedAt}} {{.ID}}' \
+                | sort -r | awk '!seen[$2]++ {print $2}' | tail -n +3 \
+                | while read -r image_id; do
+                    case " $used_ids " in
+                      *" $image_id "*) continue ;;
+                    esac
+                    echo "$image_id"
+                  done)
+              if [ -n "$old_ids" ]; then
+                echo "prune superseded images of $svc: $old_ids"
+                docker image rm -f $old_ids || true
+              fi
+            done
             docker compose ps
