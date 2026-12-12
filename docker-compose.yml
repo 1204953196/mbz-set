@@ -59,6 +59,11 @@ services:
       - MILVUS_TIMEOUT=${MILVUS_TIMEOUT:-60}
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    # embedding 模型缓存（约 460MB）。镜像里本来也会预下载一份，但国内到
+    # hf-mirror 会限速/限流，构建常常下不下来；这里把宿主机目录挂进去兜底。
+    # 从旧镜像里抽一份：docker create --name x <镜像> && docker cp x:/app/hf-cache ./hf-cache
+    volumes:
+      - ./hf-cache:/app/hf-cache:ro
     depends_on:
       mysql:
         condition: service_healthy
