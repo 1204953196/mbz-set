@@ -22,13 +22,6 @@ small,.hint { font-size:13px; color:var(--ink-3); }
 .inline { display:flex; align-items:center; gap:10px; }
 .spread { justify-content:space-between; flex-wrap:wrap; }
 .practice-flow > .el-alert { margin-bottom:16px; }
-/* 页面错误提示悬浮在内容上方，不占文档流，也不把顶部内容顶下去。 */
-.notice {
-  position:fixed; top:76px; left:50%; transform:translateX(-50%);
-  width:min(760px,calc(100vw - 32px)); z-index:3000; margin:0;
-  display:flex; align-items:center; gap:10px;
-}
-.notice .el-alert { flex:1; box-shadow:0 12px 32px #22365c2e; border-radius:12px; }
 .practice-flow .el-button { font-family:inherit; margin:0; }
 .practice-flow .el-button--primary { --el-button-text-color:var(--accent); --el-button-hover-text-color:var(--accent); }
 .practice-flow .el-button--primary:not(.is-link,.is-text) {
