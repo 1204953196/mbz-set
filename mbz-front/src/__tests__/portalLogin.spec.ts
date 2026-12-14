@@ -6,8 +6,14 @@ import { createRouter, createWebHistory, type Router } from "vue-router";
 
 import PortalLoginView from "@/views/portal/PortalLoginView.vue";
 import { usePortalStore } from "@/stores/portal";
-import { clearSessionAccount, readSessionToken } from "@/utils/portalSession";
-import { MbzEduAuthError, readLoginToken, readMemberInfo } from "@/api/mbzEdu";
+import { useSessionStore } from "@/stores/useSession";
+import {
+  clearSessionAccount,
+  readSessionStudentId,
+  readSessionToken,
+  writeSessionStudentId
+} from "@/utils/portalSession";
+import { MbzEduAuthError, readLoginToken, readMemberInfo, readMemberInfoText } from "@/api/mbzEdu";
 
 /**
  * 门户登录（走码帮主学院线上账号体系 api/mbzEdu.ts）：
@@ -112,6 +118,11 @@ describe("readMemberInfo", () => {
     expect(readMemberInfo({ success: false, code: 20081, message: "未登录", data: {} })).toBeNull();
     expect(readMemberInfo(null)).toBeNull();
   });
+
+  it("会员 id 是超出安全范围的数字时保留完整字符串（学员 ID 不能丢精度）", () => {
+    const raw = '{"success":true,"code":20000,"message":"成功","data":{"userInfo":{"id":2130590644638494722,"nickname":"小明"}}}';
+    expect(readMemberInfoText(raw)?.id).toBe("2130590644638494722");
+  });
 });
 
 describe("PortalLoginView", () => {
@@ -131,6 +142,17 @@ describe("PortalLoginView", () => {
     expect(router.currentRoute.value.path).toBe("/home");
   });
 
+  it("登录成功把会员 ID 写进跨域会话并持久化（答疑/学情按 studentId 归属）", async () => {
+    loginMock.mockResolvedValue("token-xyz");
+    memberMock.mockResolvedValue({ nickname: "小明", id: "2130590644638494722" });
+
+    const { wrapper } = await mountLogin();
+    await submit(wrapper, "13800000000", "secret");
+
+    expect(useSessionStore().studentId).toBe("2130590644638494722");
+    expect(readSessionStudentId()).toBe("2130590644638494722");
+  });
+
   it("拿不到会员资料时用手机号作为账号名", async () => {
     loginMock.mockResolvedValue("token-xyz");
     memberMock.mockResolvedValue(null);
@@ -139,6 +161,7 @@ describe("PortalLoginView", () => {
     await submit(wrapper, "13800000000", "secret");
 
     expect(usePortalStore().account).toBe("13800000000");
+    expect(useSessionStore().studentId).toBe("");
   });
 
   it("会员昵称为空串时回退到手机号（否则登录成功后又被守卫弹回登录页）", async () => {
@@ -203,5 +226,15 @@ describe("PortalLoginView", () => {
     expect(portal.token).toBe("");
     expect(portal.isLoggedIn).toBe(false);
     expect(readSessionToken()).toBe("");
+    expect(useSessionStore().studentId).toBe("");
+    expect(readSessionStudentId()).toBe("");
+  });
+
+  it("新会话实例能从 sessionStorage 恢复学员 ID（刷新页面后仍能调用业务接口）", () => {
+    writeSessionStudentId("2130590644638494722");
+    const pinia = createPinia();
+    setActivePinia(pinia);
+
+    expect(useSessionStore().studentId).toBe("2130590644638494722");
   });
 });
