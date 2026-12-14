@@ -104,6 +104,20 @@ jobs:
               )
           PY
 
+      # 迁移链必须单头：重复 revision / 忘记合并分支会在容器启动时
+      # `alembic upgrade head` 直接失败，而 pytest 不跑迁移，单靠测试抓不到。
+      - name: Alembic single head
+        run: |
+          python - <<'PY'
+          from alembic.config import Config
+          from alembic.script import ScriptDirectory
+
+          heads = ScriptDirectory.from_config(Config("alembic.ini")).get_heads()
+          print("alembic heads:", heads)
+          if len(heads) != 1:
+              raise SystemExit(f"alembic must have exactly one head, got {heads}")
+          PY
+
       - name: Ruff
         run: ruff check .
 
