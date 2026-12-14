@@ -1,9 +1,5 @@
 <template>
   <main class="practice-flow" :class="{ exam: isExam, compact: phase !== 'setup' && tab === 'current' }">
-    <div v-if="error" class="inline notice">
-      <el-alert :title="error" type="error" :closable="!sessionExpired" @close="error = ''" show-icon role="alert" />
-      <el-button v-if="sessionExpired" @click="goLogin">重新登录平台</el-button>
-    </div>
     <header class="landscape">
       <StudyLandscape class="art" :exam="isExam" />
       <div class="intro">
@@ -602,10 +598,21 @@ async function run(label: string, work: () => Promise<void>): Promise<void> {
         (cause instanceof ApiError && cause.code === ErrorCode.UNAUTHORIZED)) {
       error.value = "登录会话已失效，请重新登录平台";
       sessionExpired.value = true;
+      void ElMessageBox.confirm(error.value, "提示", {
+        confirmButtonText: "重新登录平台",
+        showCancelButton: false,
+        closeOnClickModal: false,
+        closeOnPressEscape: false
+      }).then(goLogin).catch(() => {});
     } else {
       error.value = message;
+      showErrorToast(message);
     }
   } finally { busy.value = false; }
+}
+
+function showErrorToast(message: string): void {
+  ElMessage({ type: "error", message, duration: 4000, showClose: true });
 }
 
 function goLogin(): void {

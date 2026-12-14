@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from collections import Counter
 from collections.abc import Sequence
 from functools import cached_property
@@ -11,6 +12,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from pydantic import ValidationError
 
 from contexts.exam_paper_generation.domain.context import Budget, EvidenceError, verify_refs
+from contexts.exam_paper_generation.domain.material import code_blank
 from contexts.exam_paper_generation.domain.questions import SCHEMAS, Choice, Scenario, Subjective
 from contexts.exam_paper_generation.infrastructure.reviewer import QuestionReviewer
 from contexts.exam_paper_generation.infrastructure.workflows import (
@@ -102,17 +104,17 @@ class QuestionGenerationAdapter:
         llm: LLMPort,
         *,
         reviewer: QuestionReviewer | None = None,
-        retries: int = 2,
+        retries: int = 5,
         concurrency: int | None = None,
         checkpointer: BaseCheckpointSaver | None = None,
         execution_id: str | None = None,
     ):
-        if type(retries) is not int or not 0 <= retries <= 3:
-            raise ValueError("补题次数必须为 0 至 3")
+        if type(retries) is not int or not 0 <= retries <= 8:
+            raise ValueError("补题次数必须为 0 至 8")
         if concurrency is None:
             concurrency = int(os.getenv("MBZ_GENERATION_CONCURRENCY", "4"))
-        if type(concurrency) is not int or not 1 <= concurrency <= 6:
-            raise ValueError("单卷并发必须为 1 至 6")
+        if type(concurrency) is not int or not 1 <= concurrency <= 12:
+            raise ValueError("单卷并发必须为 1 至 12")
         self.concurrency = concurrency
         self.llm = llm
         self.reviewer = reviewer if reviewer is not None else QuestionReviewer(llm)
@@ -138,6 +140,16 @@ class QuestionGenerationAdapter:
         else:
             multi, short = 15, 5
         return QuestionPlan(multi_choice=multi, short_answer=short, code_fill=1, scenario=1)
+
+    def expected_counts(self, mode: str, content: str, materials: Sequence[dict]) -> dict[str, int]:
+        """返回本卷应发的各题型数量；代码题只有存在足量代码块时才计入。"""
+        if mode == "practice":
+            counts = self.plan_counts(len(re.sub(r"\s+", "", content))).model_dump()
+            counts["code_fill"] = int(any(code_blank(str(m.get("courseDocument") or "")) for m in materials))
+            return counts
+        counts = {"multi_choice": 20, "short_answer": 5, "scenario": 1, "code_fill": 0}
+        counts["code_fill"] = int(any(code_blank(str(m.get("summary") or "")) for m in materials))
+        return counts
 
     def generate(self, content: str, plan: QuestionPlan, videos: Sequence[dict]) -> list[Question]:
         return self._practice.run(

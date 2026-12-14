@@ -30,6 +30,7 @@ const videoId = "2038618714734256130";
 const source = { videoId, chapterId: "chapter", title: "知识点", courseDocument: "正文", summary: "摘要", sortOrder: 1 };
 
 beforeEach(() => {
+  document.body.innerHTML = "";
   sessionStorage.clear();
   vi.clearAllMocks();
   vi.mocked(practiceApi.current).mockResolvedValue(null);
@@ -82,7 +83,7 @@ describe("练习与考试", () => {
     vi.mocked(practiceCatalog.session).mockRejectedValueOnce(new Error("课程平台查询失败，请确认当前会话仍有效"));
     const wrapper = mount(PracticeFlow, { props: { mode: "practice" }, global: { plugins: [pinia, ElementPlus] } });
     await flushPromises();
-    expect(wrapper.text()).toContain("课程平台查询失败，请确认当前会话仍有效");
+    expect(document.body.textContent).toContain("课程平台查询失败，请确认当前会话仍有效");
     expect(wrapper.text()).toContain("重新读取课程");
     wrapper.unmount();
   });
@@ -264,7 +265,7 @@ describe("练习与考试", () => {
     await wrapper.findAll("button").find(button => button.text() === "生成试卷")!.trigger("click");
     await flushPromises();
     expect(practiceApi.current).not.toHaveBeenCalled();
-    expect(wrapper.text()).toContain("其他章节未交卷");
+    expect(document.body.textContent).toContain("其他章节未交卷");
     wrapper.unmount();
   });
 
@@ -310,7 +311,7 @@ it("继续任务时显示后台错误，不误报没有试卷", async () => {
   const wrapper=await page("practice");
   await wrapper.findAll("button").find(b=>b.text()==="继续未交卷练习")!.trigger("click");
   await flushPromises();
-  expect(wrapper.text()).toContain("本次生成未通过审核");
+  expect(document.body.textContent).toContain("本次生成未通过审核");
   expect(practiceApi.start).not.toHaveBeenCalled();
   wrapper.unmount();
 });
