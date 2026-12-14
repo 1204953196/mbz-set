@@ -122,9 +122,14 @@ def test_live_mode_loads_course_text_and_starts_each_generation_again(monkeypatc
         assert first["provider"] == second["provider"] == "deepseek"
         assert first["questions"][0]["stem"] != second["questions"][0]["stem"]
         for model, material in zip(models, ("课件原文", "课程标题\n考试摘要"), strict=True):
-            assert {json.loads(call["messages"][1]["content"])["material"] for call in model.calls} == {
-                material
-            }
+            # 只看生成调用（载荷带 kind）；material 在练习侧是正文、考试侧是素材行列表。
+            payloads = [json.loads(call["messages"][1]["content"]) for call in model.calls]
+            sent = [
+                json.dumps(payload["material"], ensure_ascii=False)
+                for payload in payloads
+                if "kind" in payload
+            ]
+            assert sent and all(all(part in text for part in material.split("\n")) for text in sent)
         assert all(model.closed for model in models)
         response = client.post("/demo/submit", json={"answers": [{"question_id": "1", "answer": [0]}]})
         assert response.status_code == 200
