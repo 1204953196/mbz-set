@@ -30,6 +30,8 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - ./hf-cache:/app/hf-cache:ro
+      # 与 mbz-back 共用同一份 DeepSeek 额度账本（具名卷 llm-usage）
+      - llm-usage:/app/.deepseek-usage
     depends_on:
       mysql:
         condition: service_healthy

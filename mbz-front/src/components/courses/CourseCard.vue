@@ -8,7 +8,7 @@
     <div class="course-card__cover">
       <img
         v-if="showCover"
-        :src="course.cover"
+        :src="coverSrc"
         :alt="course.title"
         loading="lazy"
         @error="coverFailed = true"
@@ -30,10 +30,6 @@
           <dt>时长</dt>
           <dd>{{ durationText }}</dd>
         </div>
-        <div class="course-card__meta-item">
-          <dt>价格</dt>
-          <dd>{{ priceText }}</dd>
-        </div>
       </dl>
     </div>
   </article>
@@ -42,26 +38,34 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 
-import { stripHtmlToText, toDurationMinutes } from "@/api/mbzEdu";
+import { resolveLocalCourseCover, stripHtmlToText, toDurationMinutes } from "@/api/mbzEdu";
 import type { CourseCardProps } from "@/types";
 
 /**
  * 课程卡片（组长维护）。
  *
  * 展示口径：
- * - 标题 / 简介 / 课时 / 时长 / 价格，都来自对方课程列表接口的同名字段；
+ * - 标题 / 简介 / 课时 / 时长来自对方课程列表接口的同名字段；
  * - 简介先经 stripHtmlToText 转纯文本，再用 CSS 两行截断；
  * - 时长按 duration / 60 换算成分钟展示，**秒数本身不取整**；
- * - 价格 0 展示「免费」；
+ * - 不展示价格（数据字段保留在接口契约中，仅卡片不渲染）；
  * - 封面加载失败时回退到标题首字占位，不留破图；
  * - 卡片**只做展示**：不含链接与按钮，不跳转播放器，也不涉及视频。
  */
 const props = defineProps<CourseCardProps>();
 
-/** 封面图加载失败标记（外部 OSS 图片可能失效） */
+/** 封面图加载失败标记（兜底：未命中本地主题的外部 OSS 图片可能失效） */
 const coverFailed = ref<boolean>(false);
 
-const showCover = computed<boolean>(() => props.course.cover.length > 0 && !coverFailed.value);
+/**
+ * 封面来源：优先按课程标题匹配本地化的百度封面（稳定、无防盗链），
+ * 未命中任何主题时才沿用接口返回的原始 cover。
+ */
+const coverSrc = computed<string>(
+  () => resolveLocalCourseCover(props.course.title) || props.course.cover
+);
+
+const showCover = computed<boolean>(() => coverSrc.value.length > 0 && !coverFailed.value);
 
 const summary = computed<string>(() => stripHtmlToText(props.course.description));
 
@@ -75,10 +79,6 @@ const durationText = computed<string>(() => {
   const minutes = toDurationMinutes(props.course.duration);
   return minutes > 0 ? minutes.toFixed(1) + " 分钟" : "—";
 });
-
-const priceText = computed<string>(() =>
-  props.course.price > 0 ? "¥" + props.course.price.toFixed(2) : "免费"
-);
 </script>
 
 <style scoped>

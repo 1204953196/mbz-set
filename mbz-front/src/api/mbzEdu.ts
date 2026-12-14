@@ -344,6 +344,77 @@ export function toDurationMinutes(durationSeconds: number): number {
   return Number.isFinite(durationSeconds) && durationSeconds > 0 ? durationSeconds / 60 : 0;
 }
 
+/* ====================================================================
+ * 课程封面本地化（替换失效的 OSS 链接）
+ * --------------------------------------------------------------------
+ * 课程接口返回的 cover 是阿里云 OSS 绝对地址，带 Referer 防盗链：浏览器从本站
+ * 直连返回 403，封面加载失败（工作台推荐 / 所有课程 / 我的课程三处共用 CourseCard）。
+ * 这里按课程标题主题映射到已本地化的百度图片（public/images/covers/，见 IMAGE_SOURCES.md），
+ * 使封面稳定显示且视觉风格统一；未命中任何主题时返回空串，由卡片回退到原 cover。
+ * 纯函数，便于单测；课程标题按关键词匹配，覆盖平台上全部课程。
+ * ==================================================================== */
+
+/** JavaSE 六个部分 → 三张轮换封面（避免同页连续课程重复） */
+const JAVA_SE_PART_COVERS: Readonly<Record<string, string>> = {
+  第一部分: "/images/covers/javase-1.jpg",
+  第二部分: "/images/covers/javase-2.jpg",
+  第三部分: "/images/covers/javase-3.jpg",
+  第四部分: "/images/covers/javase-1.jpg",
+  第五部分: "/images/covers/javase-2.jpg",
+  第六部分: "/images/covers/javase-3.jpg"
+};
+
+/** 课程主题关键词 → 本地封面；顺序：先具体后通用 */
+const COURSE_COVER_RULES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/Transformer/i, "/images/covers/transformer.jpg"],
+  [/算力|架构设计/, "/images/covers/llm-arch.jpg"],
+  [/知识图谱/, "/images/covers/knowledge-graph.jpg"],
+  [/微调/, "/images/covers/llm-finetune.jpg"],
+  [/工程化|算法引擎/, "/images/covers/llm-engineering.jpg"],
+  [/LangChain|Agent/i, "/images/covers/langchain.jpg"],
+  [/SpringBoot/i, "/images/covers/springboot.jpg"],
+  [/SpringSecurity/i, "/images/covers/springsecurity.jpg"],
+  [/微服务|分布式|SpringCloud/i, "/images/covers/microservices.jpg"],
+  [/Spring|SSM|SpringMVC/i, "/images/covers/spring.jpg"],
+  [/Git/i, "/images/covers/git.jpg"],
+  [/Elasticsearch/i, "/images/covers/elasticsearch.jpg"],
+  [/Linux/i, "/images/covers/linux.jpg"],
+  [/MySQL/i, "/images/covers/mysql.jpg"],
+  [/Redis/i, "/images/covers/redis.jpg"],
+  [/JDBC/i, "/images/covers/jdbc.jpg"],
+  [/Vue/i, "/images/covers/vue.jpg"],
+  [/RabbitMQ/i, "/images/covers/rabbitmq.jpg"],
+  [/Docker/i, "/images/covers/docker.jpg"],
+  [/作业/, "/images/covers/homework.jpg"],
+  [/HTML|CSS/i, "/images/covers/htmlcss.jpg"],
+  [/JSP|Servlet/i, "/images/covers/jspservlet.jpg"],
+  [/JavaScript/i, "/images/covers/javascript.jpg"]
+];
+
+/**
+ * 按课程标题解析本地封面路径（纯函数）。
+ * 命中主题返回 /images/covers/ 下的本地地址；未命中返回空串。
+ */
+export function resolveLocalCourseCover(title: string): string {
+  if (typeof title !== "string" || title.length === 0) {
+    return "";
+  }
+  if (/JavaSE/i.test(title)) {
+    for (const part of Object.keys(JAVA_SE_PART_COVERS)) {
+      if (title.includes(part)) {
+        return JAVA_SE_PART_COVERS[part];
+      }
+    }
+    return JAVA_SE_PART_COVERS["第一部分"];
+  }
+  for (const [pattern, cover] of COURSE_COVER_RULES) {
+    if (pattern.test(title)) {
+      return cover;
+    }
+  }
+  return "";
+}
+
 /** 分页入参守卫：页码从 1 起，页大小上限 100（与项目分页口径一致） */
 function normalizePaging(page: number, size: number): { page: number; size: number } {
   const safePage = Number.isFinite(page) && page >= 1 ? Math.floor(page) : 1;

@@ -4,15 +4,13 @@ import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { analyticsApi } from "@/api/analytics";
-import { practiceCatalog } from "@/api/practiceCatalog";
 import { useAnalyticsStore } from "@/stores/analytics";
 import { usePortalStore } from "@/stores/portal";
 import AnalyticsBoardView from "@/views/analytics/AnalyticsBoardView.vue";
 
 vi.mock("@/api/analytics", () => ({
-  analyticsApi: { student: vi.fn() }
+  analyticsApi: { student: vi.fn(), memberId: vi.fn() }
 }));
-vi.mock("@/api/practiceCatalog", { spy: true });
 vi.mock("echarts/core", () => ({
   use: vi.fn(),
   init: vi.fn(() => ({
@@ -83,7 +81,7 @@ const board = {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(analyticsApi.student).mockResolvedValue(board);
-  vi.mocked(practiceCatalog.session).mockResolvedValue("2130590644638494722");
+  vi.mocked(analyticsApi.memberId).mockResolvedValue("2130590644638494722");
 });
 
 describe("学情看板", () => {
@@ -111,7 +109,7 @@ describe("学情看板", () => {
     });
     await flushPromises();
 
-    expect(practiceCatalog.session).toHaveBeenCalledWith("course-token");
+    expect(analyticsApi.memberId).toHaveBeenCalledWith("course-token");
     expect(analyticsApi.student).toHaveBeenCalledWith("2130590644638494722");
     expect(wrapper.text()).toContain("75.0%");
     expect(wrapper.text()).toContain("0.80");
@@ -137,6 +135,38 @@ describe("学情看板", () => {
 
     expect(wrapper.text()).toContain("学情服务不可用");
     expect(wrapper.text()).toContain("重新加载");
+    wrapper.unmount();
+  });
+
+  it("没有视频样本时视频完成度显示为空值", async () => {
+    vi.mocked(analyticsApi.student).mockResolvedValueOnce({
+      ...board,
+      profile: {
+        ...board.profile,
+        completedVideoCount: 0,
+        totalVideoCount: 0
+      },
+      sample: {
+        totalAnswers: 0,
+        correctAnswers: 0,
+        practiceAnswers: 0,
+        practiceCorrect: 0,
+        practiceAccuracy: null,
+        examAnswers: 0,
+        examCorrect: 0,
+        examAccuracy: null
+      },
+      trend: [],
+      weakPoints: []
+    });
+    const pinia = createPinia();
+    usePortalStore(pinia).login("罗光松", "course-token");
+    const wrapper = mount(AnalyticsBoardView, {
+      global: { plugins: [pinia, ElementPlus] }
+    });
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("—");
     wrapper.unmount();
   });
 });

@@ -55,7 +55,7 @@
       <el-header class="app-shell__header">
         <div class="app-shell__header-left">
           <span class="app-shell__title">{{ pageTitle }}</span>
-          <span class="app-shell__scope">{{ scopeText }}</span>
+          <span v-if="scopeText" class="app-shell__scope">{{ scopeText }}</span>
         </div>
       </el-header>
       <el-main class="app-shell__main">
@@ -133,12 +133,6 @@ const scopeText = computed(() => {
   }
   if (route.path === "/chat") {
     return "答疑助教";
-  }
-  if (route.path === "/practice") {
-    return "练习闭环";
-  }
-  if (route.path === "/exam") {
-    return "章节考试";
   }
   if (route.path === "/analytics") {
     return "学情分析";

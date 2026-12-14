@@ -74,6 +74,8 @@ jobs:
                   - "host.docker.internal:host-gateway"
                 volumes:
                   - ./hf-cache:/app/hf-cache:ro
+                  # shared DeepSeek call-budget ledger, same named volume as mbz-back
+                  - llm-usage:/app/.deepseek-usage
                 depends_on:
                   mysql:
                     condition: service_healthy

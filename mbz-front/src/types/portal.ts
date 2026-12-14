@@ -30,22 +30,6 @@ export interface PortalBannerSlide {
   image?: string;
 }
 
-/** 课程卡片 */
-export interface PortalCourseCard {
-  courseId: string;
-  title: string;
-  summary: string;
-  teacher: string;
-  /** 售价（骨架数据，单位：元） */
-  price: number;
-  lessonCount: number;
-  tags: string[];
-  /** 封面主题底色关键字（中性色系） */
-  theme: "silver" | "graphite" | "accent" | "sand";
-  /** 封面配图（public/images 下的绝对路径）；缺省时回退到渐变底 */
-  image?: string;
-}
-
 /** 名师卡片 */
 export interface PortalTeacherCard {
   teacherId: string;

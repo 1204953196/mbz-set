@@ -36,6 +36,8 @@ export const ErrorCode = {
 export type ErrorCodeValue = (typeof ErrorCode)[keyof typeof ErrorCode];
 
 /** 业务异常：携带后端错误码与 traceId，供页面按需细分处理。 */
+type SilentRequestConfig = AxiosRequestConfig & { silent?: boolean };
+
 export class ApiError extends Error {
   readonly code: number;
   readonly traceId: string;
@@ -97,15 +99,16 @@ http.interceptors.request.use((config) => {
 http.interceptors.response.use(
   (response) => {
     const body = response.data as ApiResponse<unknown> | undefined;
+    const silent = (response.config as SilentRequestConfig).silent === true;
     if (!body || typeof body.code !== "number") {
-      ElMessage.error("服务返回格式异常，请稍后重试");
+      if (!silent) ElMessage.error("服务返回格式异常，请稍后重试");
       throw new ApiError(ErrorCode.INTERNAL_ERROR, "服务返回格式异常", "");
     }
     if (body.code === ErrorCode.SUCCESS) {
       return response;
     }
     // 业务错误：message 已是可直接展示给用户的中文提示（01 文档 §5.1）
-    ElMessage.error(body.message || "请求失败，请稍后重试");
+    if (!silent) ElMessage.error(body.message || "请求失败，请稍后重试");
     throw new ApiError(body.code, body.message, body.traceId, body.data);
   },
   (error) => {
@@ -113,14 +116,16 @@ http.interceptors.response.use(
       return Promise.reject(error);
     }
     const status = error?.response?.status as number | undefined;
-    if (status === 429) {
-      ElMessage.error("今日出题次数已达上限，请明天再来");
-    } else if (status === 503) {
-      ElMessage.error("大模型服务暂时不可用，请稍后重试");
-    } else if (status !== undefined) {
-      ElMessage.error("服务异常，请稍后重试");
-    } else {
-      ElMessage.error("网络连接失败，请检查后端服务是否已启动");
+    if ((error?.config as SilentRequestConfig | undefined)?.silent !== true) {
+      if (status === 429) {
+        ElMessage.error("今日出题次数已达上限，请明天再来");
+      } else if (status === 503) {
+        ElMessage.error("大模型服务暂时不可用，请稍后重试");
+      } else if (status !== undefined) {
+        ElMessage.error("服务异常，请稍后重试");
+      } else {
+        ElMessage.error("网络连接失败，请检查后端服务是否已启动");
+      }
     }
     return Promise.reject(error);
   }
@@ -130,9 +135,11 @@ http.interceptors.response.use(
  * 统一请求入口：成功返回 data（无数据为 null），失败抛 ApiError。
  * 页面据此判断 loading / empty / error 三态。
  */
-export async function request<T>(config: AxiosRequestConfig): Promise<T> {
+export async function request<T>(config: SilentRequestConfig): Promise<T> {
   assertStringIds(config.params, "params");
   assertStringIds(config.data, "data");
+  // 练习/考试页面自己显示吸顶错误提示，避免同一条错误再弹一次全局 toast。
+  config.silent ??= (config.url ?? "").startsWith("/practice");
   const response = await http.request<ApiResponse<T>>(config);
   return (response.data?.data ?? null) as T;
 }

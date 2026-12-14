@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Menu, Notebook, Reading, SwitchButton } from '@element-plus/icons-vue'
+import {
+  ChatDotRound,
+  Menu,
+  Notebook,
+  Reading,
+  SwitchButton,
+  User,
+} from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { fetchAdminProfile, logoutAdmin } from '@/api/admin'
 import { useIsMobile } from '@/composables/useMediaQuery'
@@ -47,6 +54,28 @@ const MENU: MenuGroup[] = [
         title: '智能助教资料库',
         icon: Reading,
         permissions: ['kb.teaching'],
+      },
+    ],
+  },
+  {
+    label: '会话管理',
+    items: [
+      {
+        name: 'admin-conversations',
+        title: '会话记录',
+        icon: ChatDotRound,
+        permissions: [],
+      },
+    ],
+  },
+  {
+    label: '系统管理',
+    items: [
+      {
+        name: 'admin-users',
+        title: '账号管理',
+        icon: User,
+        permissions: ['users'],
       },
     ],
   },

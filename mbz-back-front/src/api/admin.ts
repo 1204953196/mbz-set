@@ -1,6 +1,15 @@
 import { http } from '@/api/http'
 import { clearAdminToken, setAdminPermissions, setAdminSession } from '@/utils/adminToken'
-import type { AdminLoginRequest, AdminLoginResponse, AdminProfile } from '@/types/admin'
+import type {
+  AdminLoginRequest,
+  AdminLoginResponse,
+  AdminProfile,
+  AdminUser,
+  AdminUserCreatePayload,
+  AdminUserQuery,
+  AdminUserUpdatePayload,
+  PageResult,
+} from '@/types/admin'
 
 /**
  * 管理端鉴权接口。
@@ -34,4 +43,29 @@ export async function fetchAdminProfile(): Promise<AdminProfile> {
   const profile = await http.get<AdminProfile>('/admin/auth/me')
   setAdminPermissions(profile.permissions)
   return profile
+}
+
+/** 管理端账号接口（权限键 users，真正的拦截在后端）。 */
+
+/** 账号分页：keyword 匹配登录名 / 展示名。 */
+export async function listAdminUsers(query: AdminUserQuery): Promise<PageResult<AdminUser>> {
+  return http.get<PageResult<AdminUser>>('/admin/users', { params: query })
+}
+
+/** 新建账号：口令只在创建时提交。 */
+export async function createAdminUser(payload: AdminUserCreatePayload): Promise<AdminUser> {
+  return http.post<AdminUser>('/admin/users', payload)
+}
+
+/** 修改账号：展示名 / 权限 / 启停 / 重置口令。 */
+export async function updateAdminUser(
+  adminId: string,
+  payload: AdminUserUpdatePayload,
+): Promise<AdminUser> {
+  return http.patch<AdminUser>(`/admin/users/${encodeURIComponent(adminId)}`, payload)
+}
+
+/** 删除账号；内置 admin 与当前登录账号由后端拒绝。 */
+export async function deleteAdminUser(adminId: string): Promise<null> {
+  return http.delete<null>(`/admin/users/${encodeURIComponent(adminId)}`)
 }

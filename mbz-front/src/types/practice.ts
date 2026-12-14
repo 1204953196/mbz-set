@@ -52,6 +52,11 @@ export interface PracticeStartResponse {
   totalScore: number | null;
   fullScore: number;
   questions: Question[];
+  difficultyDistribution?: Record<string, number>;
+}
+
+export interface PracticePendingResponse {
+  hasPending: boolean
 }
 
 export interface PracticeAnswerInput {
@@ -110,4 +115,5 @@ export interface PracticeDetailResponse {
   fullScore: number;
   questions: Question[];
   answers: PracticeAnswerRecord[];
+  difficultyDistribution?: Record<string, number>;
 }

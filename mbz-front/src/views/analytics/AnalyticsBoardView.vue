@@ -174,13 +174,15 @@ import {
   AriaComponent,
   GridComponent,
   LegendComponent,
+  MarkAreaComponent,
+  MarkLineComponent,
   TooltipComponent
 } from "echarts/components";
 import { init, use } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 
-import { practiceCatalog } from "@/api/practiceCatalog";
+import { analyticsApi } from "@/api/analytics";
 import { useAnalyticsStore } from "@/stores/analytics";
 import { usePortalStore } from "@/stores/portal";
 import { usePracticeStore } from "@/stores/practice";
@@ -193,6 +195,8 @@ use([
   TooltipComponent,
   LegendComponent,
   AriaComponent,
+  MarkLineComponent,
+  MarkAreaComponent,
   CanvasRenderer
 ]);
 
@@ -213,7 +217,7 @@ const loading = computed<boolean>(() => busy.value);
 const message = computed<string>(() => identityError.value || store.error);
 const videoText = computed<string>(() => {
   const profile = store.profile;
-  if (!profile || profile.totalVideoCount === 0) return "0%";
+  if (!profile || profile.totalVideoCount === 0) return "—";
   return rateText(profile.completedVideoCount / profile.totalVideoCount);
 });
 const activeText = computed<string>(() => {
@@ -261,7 +265,7 @@ function typeLabel(value: string): string {
 async function resolveStudentId(): Promise<string> {
   if (practice.studentId) return practice.studentId;
   if (!portal.token.trim()) return "";
-  return practiceCatalog.session(portal.token);
+  return analyticsApi.memberId(portal.token);
 }
 
 async function loadBoard(): Promise<void> {

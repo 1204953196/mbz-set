@@ -9,10 +9,10 @@ export function readableGrade(grade: GradeResult, question?: Question): GradeRes
   }
   const options = (answer.indexes ?? []).map(index => question.options?.[index]).filter(option => !!option);
   const reference = options.length
-    ? options.map(option => option.label + ". " + option.text).join("；")
+    ? options.map(option => option.label + ". " + option.text).join("\n")
     : answer.values?.length
-      ? answer.values.map((value, i) => "第 " + (i + 1) + " 空：" + value).join("；")
-      : answer.points?.join("；") || grade.reference;
+      ? answer.values.map((value, i) => "第 " + (i + 1) + " 空：" + value).join("\n")
+      : answer.points?.map(point => point.trim()).filter(Boolean).join("\n") || grade.reference;
   return { ...grade, reference, explanation: grade.explanation || question.explanation };
 }
 

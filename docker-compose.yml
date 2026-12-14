@@ -64,6 +64,9 @@ services:
     # 从旧镜像里抽一份：docker create --name x <镜像> && docker cp x:/app/hf-cache ./hf-cache
     volumes:
       - ./hf-cache:/app/hf-cache:ro
+      # DeepSeek 调用额度账本：落在具名卷（宿主机持久化区），容器重建不丢；
+      # mbz-practice-worker 挂同一个卷，两实例共用同一份额度账本。
+      - llm-usage:/app/.deepseek-usage
     depends_on:
       mysql:
         condition: service_healthy
@@ -102,3 +105,6 @@ services:
 volumes:
   mysql-data:
   milvus-data:
+  # DeepSeek 调用计数文件所在目录（容器内 /app/.deepseek-usage/calls）：
+  # 具名卷持久化在宿主机，mbz-back 与 mbz-practice-worker 共用同一份账本。
+  llm-usage:

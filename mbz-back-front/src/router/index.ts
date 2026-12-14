@@ -38,6 +38,18 @@ const routes: RouteRecordRaw[] = [
         props: { kbType: 'teaching' },
         meta: { title: '智能助教资料库' },
       },
+      {
+        path: 'conversations',
+        name: 'admin-conversations',
+        component: () => import('@/views/conversations/ConversationManageView.vue'),
+        meta: { title: '会话管理' },
+      },
+      {
+        path: 'users',
+        name: 'admin-users',
+        component: () => import('@/views/users/UserManageView.vue'),
+        meta: { title: '账号管理' },
+      },
     ],
   },
 ]

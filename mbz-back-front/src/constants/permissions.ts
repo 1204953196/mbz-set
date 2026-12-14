@@ -7,8 +7,8 @@
  *
  * 旧医疗业务（知识图谱 / 文献 / 配置 / 审计 / 用户）的权限项已随页面一并移除。
  *
- * 这里只列**已交付模块**的权限项；02 文档 §7 冻结的 adminPermission 共 10 个键，
- * 完整全集见 src/types/admin.ts 的 AdminPermission（账号开通按全集授权）。
+ * 这里只列**已交付模块**的权限项；02 文档 §7 的 adminPermission 完整全集见
+ * src/types/admin.ts 的 AdminPermission（账号开通按全集授权）。
  */
 export interface PermissionOption {
   key: string
@@ -46,6 +46,11 @@ export const PERMISSION_CATALOG: PermissionOption[] = [
     key: 'kb.overview',
     label: '库概览',
     description: '查看资料数、切片数、生效版本、模型与阈值等库级统计。',
+  },
+  {
+    key: 'users',
+    label: '账号管理',
+    description: '创建、编辑、启停与删除后台账号，配置功能权限。',
   },
 ]
 

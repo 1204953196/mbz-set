@@ -1,3 +1,5 @@
+import { ApiError, ErrorCode } from "@/api/http";
+
 /** 课程平台和练习后端使用不同的响应包裹，课程平台请求通过同源代理。 */
 const base = "/practice-upstream";
 
@@ -28,14 +30,17 @@ type Row = Record<string, unknown>;
 interface Page { items?: Row[]; records?: Row[]; list?: Row[]; hasNext?: boolean; pages?: number }
 
 async function upstream<T>(path: string, token: string, method = "GET", withBody = false): Promise<T> {
-  if (!token.trim()) throw new Error("请先连接课程平台会话");
+  if (!token.trim()) throw new ApiError(ErrorCode.UNAUTHORIZED, "请先登录课程平台", "");
   const response = await fetch(base + path, {
     method, headers: { token, ...(withBody ? { "Content-Type": "application/json" } : {}) },
     body: withBody ? "{}" : undefined, redirect: "error", signal: AbortSignal.timeout(12_000)
   });
+  if (response.status === 401) throw new ApiError(ErrorCode.UNAUTHORIZED, "登录会话已失效", "");
+  if (!response.ok) throw new Error(`课程平台请求失败（HTTP ${response.status}），请稍后重试`);
   const payload = parseCourseJson(await response.text()) as { code?: number; data?: T };
-  if (!response.ok || payload?.code !== 20000 || !payload.data) {
-    throw new Error("课程平台查询失败，请确认当前会话仍有效");
+  if (payload?.code === ErrorCode.UNAUTHORIZED) throw new ApiError(ErrorCode.UNAUTHORIZED, "登录会话已失效", "");
+  if (payload?.code !== 20000 || !payload.data) {
+    throw new Error("课程平台查询失败，请稍后重试");
   }
   return payload.data;
 }
@@ -55,22 +60,6 @@ async function pages(path: (page: number) => string, token: string, withBody = f
 }
 
 export const practiceCatalog = {
-  async login(mobile: string, password: string): Promise<string> {
-    // 只由用户主动提交一次。账号密码不进入本地状态或重试逻辑。
-    const response = await fetch(base + "/educenter/member/login", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mobile, password }), redirect: "error", signal: AbortSignal.timeout(15_000)
-    });
-    const payload = parseCourseJson(await response.text()) as {
-      code?: number; message?: string; data?: string | Record<string, unknown>;
-    };
-    const data = payload?.data;
-    const session = typeof data === "string" ? data : data?.token ?? data?.accessToken ?? data?.gjToken;
-    if (!response.ok || payload?.code !== 20000 || typeof session !== "string" || !session.trim()) {
-      throw new Error(text(payload?.message) || "课程平台登录失败，请检查账号或平台提示");
-    }
-    return session;
-  },
   async session(token: string): Promise<string> {
     const data = await upstream<{ userInfo: Row }>("/educenter/member/getMemberInfo", token);
     return id(data.userInfo?.id);

@@ -86,6 +86,8 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - ./hf-cache:/app/hf-cache:ro
+      # shared DeepSeek call-budget ledger, same named volume as mbz-back
+      - llm-usage:/app/.deepseek-usage
     depends_on:
       mysql:
         condition: service_healthy
@@ -93,11 +95,18 @@ services:
         condition: service_healthy
 ```
 
+其中 `llm-usage` 是 `docker-compose.yml` 里声明的具名卷，`mbz-back` 与 `mbz-practice-worker` 挂载同一份 DeepSeek 调用额度账本（容器内路径都是 `/app/.deepseek-usage`），两个容器的调用额度互相扣减；容器重建不会丢计数，因为计数写在卷里而不是容器文件系统。
+
 在 `/opt/mbz/.env` 写入后端配置（参考 `mbz-back/.env.example`）：
 
 ```env
 GHCR_REPO=你的GitHub用户名/mbz-set
-MBZ_TAG=latest
+# 必须与服务器上实际构建/运行的镜像 tag 一致（CD 会 export 成待发布 tag）。
+# 缺失或对不上时，docker compose 会去找 :latest 镜像；本机没有该 tag，
+# 且 ghcr.io 拉取会被拒，最终报 "No such image" 导致服务起不来。
+# 下面这个值只是当前版本的示例，发版后请同步改成新 tag（服务器上可从
+# docker inspect mbz-back --format '{{.Config.Image}}' 反查实际在跑的 tag）。
+MBZ_TAG=v0.1.1
 APP_ENV=prod
 DEBUG=false
 MYSQL_HOST=host.docker.internal
@@ -105,7 +114,12 @@ MYSQL_PORT=3306
 MYSQL_USER=...
 MYSQL_PASSWORD=...
 MYSQL_DATABASE=mbz
-LLM_PROVIDER=fake
+# fake = 离线假实现：答疑接口不会真正调用模型，只会退回"课件原文摘录"。
+# 线上要真模型，必须是 deepseek 并配好下面的 key。
+LLM_PROVIDER=deepseek
+LLM_MODEL=qwen-plus
+DEEPSEEK_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+DEEPSEEK_API_KEY=你的key
 CORS_ORIGINS=http://119.91.121.85
 SEED_ON_STARTUP=true
 ```

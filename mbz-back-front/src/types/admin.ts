@@ -29,11 +29,10 @@ export type TaskStatus = 'pending' | 'running' | 'succeeded' | 'failed'
 export type ReviewAction = 'submit' | 'approve' | 'reject' | 'withdraw'
 
 /**
- * 管理端功能权限键（02 文档 §7 冻结的 adminPermission 全集，10 个）。
+ * 管理端功能权限键（02 文档 §7 的 adminPermission 全集）。
  *
- * constants/permissions.ts 的目录只列**已交付模块**的可见项，
- * 这里保留全部冻结键：账号开通与后端比对都按全集走，
- * 少了键就会出现「目录里有、后端也认、但类型里没有」的裂缝。
+ * 会话管理登录后即可使用，无需功能权限；sales.conversations 仅作为冻结契约的
+ * 历史键保留在类型里兼容既有账号配置，不参与会话页鉴权。
  */
 export type AdminPermission =
   | 'kb.sales'
@@ -46,6 +45,63 @@ export type AdminPermission =
   | 'users'
   | 'sales.conversations'
   | 'sales.leads'
+
+/** 会话助手类型：营销助手 / 智能助教（D-17 分表）。 */
+export type AssistantType = 'sales' | 'teaching'
+
+/** 会话消息角色（02 文档 §3.2 conversationRole）。 */
+export type ConversationRole = 'user' | 'assistant'
+
+/** 会话摘要（按 conversationId + userId 分组）。 */
+export interface Conversation {
+  conversationId: string
+  assistantType: AssistantType
+  userId: string | null
+  messageCount: number
+  firstQuestion: string
+  lastActiveAt: string
+  createdAt: string
+}
+
+/** 会话消息明细。 */
+export interface ConversationMessage {
+  messageId: string
+  conversationId: string
+  assistantType: AssistantType
+  role: ConversationRole
+  message: string
+  sources: Array<Record<string, unknown>> | null
+  createdAt: string
+}
+
+/** 会话列表查询条件。 */
+export interface ConversationQuery {
+  assistantType: AssistantType
+  userId?: string
+  startTime?: string
+  endTime?: string
+  keyword?: string
+  page: number
+  pageSize: number
+}
+
+/** 新增会话首条消息。 */
+export interface ConversationCreatePayload {
+  assistantType: AssistantType
+  role: ConversationRole
+  message: string
+  userId?: string
+  sources?: Array<Record<string, unknown>>
+  conversationId?: string
+}
+
+/** 追加会话消息。 */
+export interface ConversationMessageCreatePayload {
+  role: ConversationRole
+  message: string
+  userId?: string
+  sources?: Array<Record<string, unknown>>
+}
 
 /** 登录后的管理员身份。 */
 export interface AdminProfile {
@@ -66,6 +122,41 @@ export interface AdminLoginResponse {
   /** 令牌过期时间，ISO 8601 字符串。 */
   expiresAt: string
   profile: AdminProfile
+}
+
+/** 后台管理员账号（口令哈希永不下发）。 */
+export interface AdminUser {
+  adminId: string
+  username: string
+  displayName: string
+  permissions: AdminPermission[]
+  isActive: boolean
+  lastLoginAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+/** 账号列表查询条件。 */
+export interface AdminUserQuery {
+  keyword?: string
+  page: number
+  pageSize: number
+}
+
+/** 新建账号：口令只在创建时提交。 */
+export interface AdminUserCreatePayload {
+  username: string
+  password: string
+  displayName: string
+  permissions: AdminPermission[]
+}
+
+/** 修改账号：字段缺省表示不改，口令空串同样表示不改。 */
+export interface AdminUserUpdatePayload {
+  displayName?: string
+  permissions?: AdminPermission[]
+  isActive?: boolean
+  password?: string
 }
 
 /** 统一分页信封：page 从 1 起，pageSize 默认 20、上限 100。 */

@@ -61,6 +61,8 @@ export interface Question {
   scenario?: string | null
   referenceAnswer: ReferenceAnswer
   explanation: string
+  /** 审核确认的实际难度：基础 / 应用 / 综合；只用于展示。 */
+  difficulty?: string | null
 }
 
 export interface GradeResult {

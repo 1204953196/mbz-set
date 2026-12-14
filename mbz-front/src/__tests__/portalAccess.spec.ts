@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from "vitest";
+import { describe, expect, it, beforeEach, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import ElementPlus from "element-plus";
@@ -18,6 +18,20 @@ import {
   writeSessionAccount,
   writeSessionToken
 } from "@/utils/portalSession";
+
+/**
+ * 首页热门课程现在与「所有课程」页共用 fetchFrontCourseList，
+ * 本文件只验证页面结构与咨询入口，课程接口一律 mock，不真实请求 mbz-edu.cn。
+ */
+vi.mock("@/api/mbzEdu", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/api/mbzEdu")>();
+  return {
+    ...actual,
+    fetchFrontCourseList: vi
+      .fn()
+      .mockResolvedValue({ current: 1, size: 5, total: 0, pages: 0, items: [] })
+  };
+});
 
 /**
  * 页面结构口径（2026-12-11 改版）的守卫与边界测试：
@@ -240,7 +254,7 @@ describe("门户官网首页与顶栏导航", () => {
 
     const entries = [
       wrapper.find(".portal-hero__actions button"),
-      wrapper.find(".course-card__btn"),
+      wrapper.find(".portal-courses__consult"),
       wrapper.find(".portal-cta__actions button")
     ];
     for (const entry of entries) {

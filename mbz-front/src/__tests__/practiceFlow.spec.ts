@@ -1,5 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import ElementPlus, { ElCheckboxGroup, ElTabs } from "element-plus";
+import ElementPlus, { ElCheckboxGroup, ElSelect, ElTabs } from "element-plus";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -16,7 +16,7 @@ import { durationAllowed, publicQuestion, readableGrade } from "@/views/practice
 vi.mock("@/api/practice", () => ({
   practiceApi: {
     available: vi.fn(), start: vi.fn(), exam: vi.fn(), submit: vi.fn(), history: vi.fn(),
-    current: vi.fn(), pendingPaper: vi.fn(), detail: vi.fn()
+    current: vi.fn(), pending: vi.fn(), pendingPaper: vi.fn(), detail: vi.fn()
   }
 }));
 vi.mock("@/api/practiceCatalog", { spy: true });
@@ -30,8 +30,10 @@ const videoId = "2038618714734256130";
 const source = { videoId, chapterId: "chapter", title: "知识点", courseDocument: "正文", summary: "摘要", sortOrder: 1 };
 
 beforeEach(() => {
+  sessionStorage.clear();
   vi.clearAllMocks();
   vi.mocked(practiceApi.current).mockResolvedValue(null);
+  vi.mocked(practiceApi.pending).mockResolvedValue({ hasPending: true });
   vi.mocked(practiceApi.pendingPaper).mockResolvedValue(null);
   vi.mocked(practiceCatalog.materials).mockResolvedValue([source, { ...source, videoId: "unfinished", summary: "" }]);
   vi.mocked(practiceApi.available).mockResolvedValue({ videos: [{
@@ -49,29 +51,39 @@ beforeEach(() => {
 async function page(mode: "practice" | "chapter_exam") {
   const pinia = createPinia();
   setActivePinia(pinia);
-  usePortalStore(pinia).login("tester");
+  usePortalStore(pinia).login("tester", "test-token");
   const store = usePracticeStore(pinia);
   vi.mocked(practiceCatalog.session).mockResolvedValue("student");
   vi.mocked(practiceCatalog.courses).mockResolvedValue([{ id: "course", title: "测试课程" }]);
-  await store.connect("test-token");
-  return mount(PracticeFlow, { props: { mode }, global: { plugins: [pinia, ElementPlus] } });
+  await store.connect();
+  const wrapper = mount(PracticeFlow, { props: { mode }, global: { plugins: [pinia, ElementPlus] } });
+  await flushPromises();
+  return wrapper;
 }
 
 describe("练习与考试", () => {
-  it("从页面登录真实课程并用同一会话读取已购课程", async () => {
+  it("直接复用平台登录的上游会话读取已购课程，不再重复登录", async () => {
     const pinia = createPinia();
-    usePortalStore(pinia).login("tester");
-    vi.mocked(practiceCatalog.login).mockResolvedValue("course-session");
+    usePortalStore(pinia).login("tester", "course-session");
     vi.mocked(practiceCatalog.session).mockResolvedValue("real-student");
     vi.mocked(practiceCatalog.courses).mockResolvedValue([{ id: "course", title: "Transformer 热身赛" }]);
     const wrapper = mount(PracticeFlow, { props: { mode: "practice" }, global: { plugins: [pinia, ElementPlus] } });
-    await wrapper.get('input[aria-label="课程平台手机号"]').setValue("test-mobile");
-    await wrapper.get('input[aria-label="课程平台密码"]').setValue("test-password");
-    await wrapper.get("form").trigger("submit");
     await flushPromises();
-    expect(practiceCatalog.login).toHaveBeenCalledTimes(1);
+    expect(practiceCatalog.session).toHaveBeenCalledWith("course-session");
     expect(practiceCatalog.courses).toHaveBeenCalledWith("course-session");
-    expect(wrapper.get(".course-card").text()).toContain("Transformer 热身赛");
+    expect(wrapper.text()).not.toContain("课程平台密码");
+    expect(wrapper.get(".current-course").text()).toContain("Transformer 热身赛");
+    wrapper.unmount();
+  });
+
+  it("课程数据获取失败时展示错误并允许重试", async () => {
+    const pinia = createPinia();
+    usePortalStore(pinia).login("tester", "expired-token");
+    vi.mocked(practiceCatalog.session).mockRejectedValueOnce(new Error("课程平台查询失败，请确认当前会话仍有效"));
+    const wrapper = mount(PracticeFlow, { props: { mode: "practice" }, global: { plugins: [pinia, ElementPlus] } });
+    await flushPromises();
+    expect(wrapper.text()).toContain("课程平台查询失败，请确认当前会话仍有效");
+    expect(wrapper.text()).toContain("重新读取课程");
     wrapper.unmount();
   });
 
@@ -96,7 +108,6 @@ describe("练习与考试", () => {
       });
     }
     const wrapper = await page("practice");
-    await wrapper.get(".course-card").trigger("click");
     await flushPromises();
     expect(wrapper.findAll(".video-list .el-checkbox")).toHaveLength(1);
     wrapper.getComponent(ElCheckboxGroup).vm.$emit("update:modelValue", [videoId]);
@@ -117,6 +128,40 @@ describe("练习与考试", () => {
     }, "student", "test-token");
     expect(wrapper.text()).toContain("100.0");
     if (responseLost) expect(practiceApi.detail).toHaveBeenCalledWith("pr_1", "student", "test-token");
+    wrapper.unmount();
+  });
+
+  it("判题失败后重新打开同一试卷可以恢复，成功后删除草稿", async () => {
+    vi.mocked(practiceApi.pendingPaper).mockResolvedValue({
+      practiceId: "pr_1", sessionType: "practice", totalScore: null, fullScore: 100, questions: [question]
+    });
+    const open = async () => {
+      const view = await page("practice");
+      await view.findAll("button").find(b => b.text().includes("继续未交卷"))!.trigger("click");
+      await flushPromises();
+      return view;
+    };
+    const first = await open();
+    first.getComponent(QuestionRenderer).vm.$emit("update:modelValue", [0]);
+    await flushPromises();
+    vi.mocked(practiceApi.submit).mockRejectedValueOnce(new Error("批改失败"));
+    await first.findAll("button").find(b => b.text() === "提交作答")!.trigger("click");
+    await flushPromises();
+    first.unmount();
+    const next = await open();
+    expect(next.text()).toContain("已恢复本标签页草稿");
+    expect(next.getComponent(QuestionRenderer).props("modelValue")).toEqual([0]);
+    await next.findAll("button").find(b => b.text() === "提交作答")!.trigger("click");
+    await flushPromises();
+    expect(Object.keys(sessionStorage).filter(k => k.startsWith("mbz.practice.draft."))).toHaveLength(0);
+    next.unmount();
+  });
+
+  it("进入页面查询待提交状态，没有待交卷时不显示继续按钮", async () => {
+    vi.mocked(practiceApi.pending).mockResolvedValueOnce({ hasPending: false });
+    const wrapper = await page("practice");
+    expect(practiceApi.pending).toHaveBeenCalledWith("student", "practice", "test-token");
+    expect(wrapper.findAll("button").some(button => button.text().includes("继续未交卷"))).toBe(false);
     wrapper.unmount();
   });
 
@@ -157,7 +202,6 @@ describe("练习与考试", () => {
 
   it("考试使用非空摘要，跳过完成度筛选", async () => {
     const wrapper = await page("chapter_exam");
-    await wrapper.get(".course-card").trigger("click");
     await flushPromises();
     await wrapper.findAll("button").find(button => button.text() === "生成试卷")!.trigger("click");
     await flushPromises();
@@ -165,6 +209,61 @@ describe("练习与考试", () => {
     expect(practiceApi.exam).toHaveBeenCalledWith(expect.objectContaining({
       chapterId: "chapter", videos: [{ videoId, title: "知识点", summary: "摘要" }]
     }), "test-token");
+    wrapper.unmount();
+  });
+
+  it("未独立核题的练习在答题与历史回顾中均保留提示", async () => {
+    const questions = [{ ...question, reviewDegraded: true }];
+    vi.mocked(practiceApi.pendingPaper).mockResolvedValueOnce({
+      practiceId: "pr_1", sessionType: "practice", totalScore: null, fullScore: 100, questions
+    });
+    const wrapper = await page("practice");
+    const press = async (label: string) => {
+      await wrapper.findAll("button").find(button => button.text() === label)!.trigger("click");
+      await flushPromises();
+    };
+    await press("继续未交卷练习");
+    expect(wrapper.text()).toContain("本题未完成独立核题");
+    wrapper.getComponent(QuestionRenderer).vm.$emit("update:modelValue", [0]);
+    await flushPromises();
+    await press("提交作答");
+    expect(wrapper.text()).toContain("部分题目只完成了程序校验");
+    expect(wrapper.text()).toContain("本题出卷时未完成独立核题");
+    wrapper.unmount();
+  });
+
+  it("多章考试只提交选中章节的非空摘要，空章禁用生成", async () => {
+    const next = { ...source, videoId: "vid2", chapterId: "2038618714734256133", title: "排序", summary: "插入排序" };
+    vi.mocked(practiceCatalog.materials).mockResolvedValueOnce([
+      source, next, { ...source, videoId: "vid3", chapterId: "empty", summary: " " }
+    ]);
+    const wrapper = await page("chapter_exam");
+    await flushPromises();
+    const select = wrapper.getComponent(ElSelect);
+    const start = wrapper.findAll("button").find(button => button.text() === "生成试卷")!;
+    select.vm.$emit("update:modelValue", "empty");
+    await flushPromises();
+    expect(start.attributes("disabled")).toBeDefined();
+    expect(wrapper.text()).toContain("该章节暂无可考内容");
+    select.vm.$emit("update:modelValue", next.chapterId);
+    await flushPromises();
+    expect(wrapper.get(".material-list").text()).toBe("排序");
+    await start.trigger("click");
+    await flushPromises();
+    expect(practiceApi.exam).toHaveBeenCalledWith(expect.objectContaining({
+      chapterId: next.chapterId, videos: [{ videoId: next.videoId, title: "排序", summary: "插入排序" }]
+    }), "test-token");
+    wrapper.unmount();
+  });
+
+  it("发起考试遇到其他章节未交卷时不自动切卷", async () => {
+    vi.mocked(practiceApi.exam).mockRejectedValueOnce(new ApiError(ErrorCode.CONFLICT, "其他章节未交卷", "trace"));
+    const wrapper = await page("chapter_exam");
+    await flushPromises();
+    await wrapper.findAll("button").find(button => button.text() === "生成试卷")!.trigger("click");
+    await flushPromises();
+    expect(practiceApi.current).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain("其他章节未交卷");
     wrapper.unmount();
   });
 
@@ -203,4 +302,14 @@ describe("练习与考试", () => {
     expect(practiceCatalog.materials).not.toHaveBeenCalled();
     wrapper.unmount();
   });
+});
+
+it("继续任务时显示后台错误，不误报没有试卷", async () => {
+  vi.mocked(practiceApi.pendingPaper).mockRejectedValueOnce(new Error("本次生成未通过审核"));
+  const wrapper=await page("practice");
+  await wrapper.findAll("button").find(b=>b.text()==="继续未交卷练习")!.trigger("click");
+  await flushPromises();
+  expect(wrapper.text()).toContain("本次生成未通过审核");
+  expect(practiceApi.start).not.toHaveBeenCalled();
+  wrapper.unmount();
 });

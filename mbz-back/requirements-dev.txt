@@ -3,6 +3,3 @@ pytest>=8
 pytest-cov>=4.1
 import-linter>=2.0
 ruff>=0.6
-# CI 的 mysql:8.0 service 用默认 caching_sha2_password；pymysql 需要 cryptography
-# 才能完成 TCP 首次认证的 RSA 交换（本地账号是 mysql_native_password 所以不需要）。
-cryptography>=42

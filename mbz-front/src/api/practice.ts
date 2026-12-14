@@ -2,7 +2,8 @@
 import { ApiError, request } from "@/api/http";
 import type {
   AvailableVideosResponse, ChapterExamRequest, PracticeDetailResponse, PracticeHistoryResponse,
-  PracticeStartRequest, PracticeStartResponse, PracticeSubmitRequest, PracticeSubmitResponse
+  PracticePendingResponse, PracticeStartRequest, PracticeStartResponse, PracticeSubmitRequest,
+  PracticeSubmitResponse
 } from "@/types/practice";
 
 const root = "/practice";
@@ -18,12 +19,44 @@ interface TaskResponse<T> {
   error: { code: number; message: string } | null
 }
 
+// 存储被禁用或已满时，同一页面内仍保留重试所需的幂等键。
+const pendingKeys = new Map<string, string>();
+function requestKey(key: string): string {
+  let id = pendingKeys.get(key);
+  if (id) return id;
+  try { id = sessionStorage.getItem(key) ?? undefined; } catch { /* 使用内存 */ }
+  id ??= crypto.randomUUID();
+  pendingKeys.set(key, id);
+  try { sessionStorage.setItem(key, id); } catch { /* 使用内存 */ }
+  return id;
+}
+
+function finishKey(key: string): void {
+  pendingKeys.delete(key);
+  try { sessionStorage.removeItem(key); } catch { /* 存储不可用 */ }
+}
+
+async function inputDigest(input: unknown): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(input)));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function jobScope(student: string, action: string): Promise<string> {
+  return "mbz.practice.job." + await inputDigest([student, action]) + ".";
+}
+
+// 页面刷新会中断原来的轮询。接回试卷后，不再用已完成的出题键发起下一卷。
+async function finishRecovered(student: string, mode: string): Promise<void> {
+  const scope = await jobScope(student, mode === "chapter_exam" ? "chapter-exam" : "start");
+  const keys = new Set(pendingKeys.keys());
+  try { Object.keys(sessionStorage).forEach(key => keys.add(key)); } catch { /* 使用内存 */ }
+  keys.forEach(key => { if (key.startsWith(scope)) finishKey(key); });
+}
+
 async function queuedRequest<T>(action: string, data: object, studentId: string, token: string): Promise<T> {
-  // 浏览器只保存任务键和输入哈希。重试同一操作会接回原任务，不保存正文、作答或 token。
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([action, studentId, data])));
-  const storageKey = "mbz.practice.job." + Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-  const taskId = sessionStorage.getItem(storageKey) ?? crypto.randomUUID();
-  sessionStorage.setItem(storageKey, taskId);
+  // 任务键只包含输入摘要，页面单独管理作答草稿。
+  const storageKey = await jobScope(studentId, action) + await inputDigest(data);
+  const taskId = requestKey(storageKey);
   const authentication = headers(studentId, token);
   const task = await request<TaskResponse<T>>({
     url: root + "/jobs/" + action, method: "POST", data,
@@ -31,10 +64,10 @@ async function queuedRequest<T>(action: string, data: object, studentId: string,
   });
   try {
     const result = await waitForTask(task, authentication);
-    sessionStorage.removeItem(storageKey);
+    finishKey(storageKey);
     return result;
   } catch (error) {
-    if (error instanceof FinishedTaskError) sessionStorage.removeItem(storageKey);
+    if (error instanceof FinishedTaskError) finishKey(storageKey);
     throw error;
   }
 }
@@ -61,7 +94,15 @@ export const practiceApi = {
     const task = await request<TaskResponse<PracticeStartResponse> | null>({
       url: root + "/jobs/current", params: { sessionType }, headers: authentication
     });
-    return task ? waitForTask(task, authentication) : null;
+    if (!task) return null;
+    try {
+      const paper = await waitForTask(task, authentication);
+      await finishRecovered(studentId, sessionType);
+      return paper;
+    } catch (error) {
+      if (error instanceof FinishedTaskError) await finishRecovered(studentId, sessionType);
+      throw error;
+    }
   },
   available(studentId: string, courseId: string, token: string) {
     return request<AvailableVideosResponse>({
@@ -83,10 +124,17 @@ export const practiceApi = {
       headers: headers(studentId, token)
     });
   },
-  current(studentId: string, sessionType: "practice" | "chapter_exam", token: string) {
-    return request<PracticeDetailResponse | null>({
+  pending(studentId: string, sessionType: "practice" | "chapter_exam", token: string) {
+    return request<PracticePendingResponse>({
+      url: root + "/pending", params: { studentId, sessionType }, headers: headers(studentId, token)
+    });
+  },
+  async current(studentId: string, sessionType: "practice" | "chapter_exam", token: string) {
+    const paper = await request<PracticeDetailResponse | null>({
       url: root + "/current", params: { studentId, sessionType }, headers: headers(studentId, token)
     });
+    if (paper?.status === "in_progress" && paper.questions.length) await finishRecovered(studentId, sessionType);
+    return paper;
   },
   detail(practiceId: string, studentId: string, token: string) {
     return request<PracticeDetailResponse>({
