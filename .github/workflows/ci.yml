@@ -20,6 +20,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          # gitleaks 需要完整提交历史计算扫描范围；浅克隆缺少 base 提交会直接失败
+          fetch-depth: 0
       - name: Detect hardcoded secrets
         uses: gitleaks/gitleaks-action@v3
         env:
