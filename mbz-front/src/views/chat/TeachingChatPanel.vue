@@ -104,12 +104,9 @@
 
 <script setup lang="ts">
 import { nextTick, onMounted, ref, watch } from "vue";
-import { ElMessage } from "element-plus";
 
-import { fetchMemberInfo } from "@/api/mbzEdu";
 import type { TeachingConversationSummary, TeachingHistoryMessage } from "@/api/teaching";
 import ChatWindow from "@/components/ChatWindow.vue";
-import { usePortalStore } from "@/stores/portal";
 import { useSessionStore } from "@/stores/useSession";
 import { useTeachingStore } from "@/stores/teaching";
 import type { ChatMessage } from "@/types";
@@ -129,7 +126,6 @@ import type { ChatMessage } from "@/types";
  */
 const store = useTeachingStore();
 const session = useSessionStore();
-const portal = usePortalStore();
 
 /**
  * 预设问题：按资料库里的真实课程 PDF 主题预设（知识图谱 / LangGraph / MCP / Agent）。
@@ -172,29 +168,6 @@ function ensureConversation(): void {
   if (session.conversationId.length === 0) {
     session.setConversationId(newConversationId());
   }
-}
-
-/**
- * 确保跨域会话里有当前学员 ID。
- *
- * 正常登录流程已写入；这里兜底"登录时有 token 但没拿到会员资料"或旧版本
- * 登录会话（sessionStorage 里只有 token / 账号名），否则请求会带空
- * studentId，被后端按游客拒绝（400）。补取失败返回 false，由调用方提示重新登录。
- */
-async function ensureStudentId(): Promise<boolean> {
-  if (session.studentId.trim().length > 0) {
-    return true;
-  }
-  if (portal.token.trim().length === 0) {
-    return false;
-  }
-  const profile = await fetchMemberInfo(portal.token);
-  const studentId = profile?.id ?? "";
-  if (studentId.length === 0) {
-    return false;
-  }
-  session.setStudentId(studentId);
-  return true;
 }
 
 /** 历史列表标题：首条提问；为空时给占位文案 */
@@ -310,11 +283,6 @@ async function retry(): Promise<void> {
 }
 
 async function request(content: string): Promise<void> {
-  if (!(await ensureStudentId())) {
-    ElMessage.error("登录身份缺失或已失效，请重新登录");
-    failedText.value = content;
-    return;
-  }
   const response = await store.ask(content);
   if (response === null) {
     // 错误提示已由 http 拦截器统一弹出，这里只留重试入口
@@ -350,10 +318,6 @@ watch(messages, async () => {
 });
 
 onMounted(async () => {
-  // 学员 ID 未就绪时先补取，再拉历史会话（否则查询参数 studentId 为空）
-  if (!(await ensureStudentId())) {
-    return;
-  }
   await store.loadConversations(session.studentId);
   // 刷新页面后沿用当前 conversationId，把已存在的消息流恢复出来
   if (session.conversationId.length > 0) {

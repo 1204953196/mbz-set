@@ -21,8 +21,6 @@
 
 import axios from "axios";
 
-import { parseCourseJson } from "@/api/practiceCatalog";
-
 /** 码帮主学院站点根地址（可用 VITE_MBZ_EDU_BASE 覆盖，默认线上 https://www.mbz-edu.cn） */
 export const MBZ_EDU_BASE_URL = import.meta.env.VITE_MBZ_EDU_BASE ?? "https://www.mbz-edu.cn";
 
@@ -99,20 +97,6 @@ export function readLoginToken(body: unknown): string {
 }
 
 /**
- * 会员 ID 统一转字符串：上游的 id 是超出安全整数范围的雪花数字，
- * 精度必须在 JSON 解析阶段就保住（见 parseCourseJson），这里只做字符串化。
- */
-function readMemberId(value: unknown): string | undefined {
-  if (typeof value === "string") {
-    return value.length > 0 ? value : undefined;
-  }
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return String(value);
-  }
-  return undefined;
-}
-
-/**
  * 从会员资料响应体里取出 userInfo（纯函数）。
  * 未登录、资料为空或结构不符时返回 null，调用方回退到用手机号展示。
  */
@@ -126,24 +110,12 @@ export function readMemberInfo(body: unknown): MbzEduMemberInfo | null {
     return null;
   }
   return {
-    id: readMemberId(userInfo.id),
+    id: typeof userInfo.id === "string" ? userInfo.id : undefined,
     nickname: typeof userInfo.nickname === "string" ? userInfo.nickname : undefined,
     mobile: typeof userInfo.mobile === "string" ? userInfo.mobile : undefined,
     avatar: typeof userInfo.avatar === "string" ? userInfo.avatar : undefined,
     isVip: typeof userInfo.isVip === "number" ? userInfo.isVip : undefined
   };
-}
-
-/**
- * 解析会员资料原始响应文本（纯函数）。
- * 用 parseCourseJson 保留超出 JS 安全范围的雪花 ID；解析失败返回 null。
- */
-export function readMemberInfoText(raw: string): MbzEduMemberInfo | null {
-  try {
-    return readMemberInfo(parseCourseJson(raw));
-  } catch {
-    return null;
-  }
 }
 
 const client = axios.create({
@@ -164,19 +136,13 @@ export async function loginWithMobile(mobile: string, password: string): Promise
 /**
  * 拉取会员资料（尽力而为）：拿不到时返回 null，不阻断登录，
  * 页面用手机号作为账号名展示。
- *
- * 响应按文本读取再走 parseCourseJson：axios 默认 JSON.parse 会把
- * userInfo.id 这类雪花数字转成不精确的 number，导致学员 ID 写进会话后
- * 与真实学号不一致（答疑/学情按 studentId 归属数据）。
  */
 export async function fetchMemberInfo(token: string): Promise<MbzEduMemberInfo | null> {
   try {
     const response = await client.get<unknown>("/educenter/member/getMemberInfo", {
-      headers: { token },
-      responseType: "text"
+      headers: { token }
     });
-    const data = response.data;
-    return typeof data === "string" ? readMemberInfoText(data) : readMemberInfo(data);
+    return readMemberInfo(response.data);
   } catch {
     console.warn("[mbz-edu] 获取会员资料失败，账号名回退为手机号");
     return null;

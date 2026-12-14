@@ -45,6 +45,11 @@ MESSAGE_BY_STATUS: dict[int, str] = {
 }
 
 
+def sleep(seconds: float) -> None:
+    """为调用侧保留可替换的退避函数。"""
+    time.sleep(seconds)
+
+
 def _message_for_status(status: int) -> str:
     """把上游状态码翻译成用户可读的中文原因。"""
     if status in MESSAGE_BY_STATUS:

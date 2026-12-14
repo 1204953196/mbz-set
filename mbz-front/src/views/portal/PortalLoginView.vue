@@ -137,9 +137,7 @@ async function handleSubmit(): Promise<void> {
     const profile = await fetchMemberInfo(token);
     // 昵称可能为空串（对方对未设置昵称的账号返回 ""），必须兜底到手机号，
     // 否则账号名为空会被登录守卫判为未登录，登录成功后又被弹回登录页。
-    // 同时把会员 ID 写进跨域会话：答疑/学情按 studentId 归属数据，
-    // 只记昵称和 token 会让已登录用户被后端判成"游客"（400）。
-    portal.login(resolveAccountName(profile?.nickname, account), token, profile?.id ?? "");
+    portal.login(resolveAccountName(profile?.nickname, account), token);
     ElMessage.success("登录成功");
     await router.push(resolveRedirect(route.query.redirect));
   } catch (error) {

@@ -17,9 +17,6 @@ const SESSION_ACCOUNT_KEY = "mbz.portal.account";
 /** sessionStorage 键名：登录 token */
 const SESSION_TOKEN_KEY = "mbz.portal.token";
 
-/** sessionStorage 键名：当前登录学员 ID（业务接口的 studentId） */
-const SESSION_STUDENT_ID_KEY = "mbz.portal.studentId";
-
 function readItem(key: string): string {
   if (typeof window === "undefined") {
     return "";
@@ -73,25 +70,10 @@ export function writeSessionToken(token: string): void {
   writeItem(SESSION_TOKEN_KEY, token);
 }
 
-/** 读取当前登录学员 ID；未登录或读取失败返回空串 */
-export function readSessionStudentId(): string {
-  return readItem(SESSION_STUDENT_ID_KEY);
-}
-
-/** 写入当前登录学员 ID（字符串，保留雪花 ID 精度） */
-export function writeSessionStudentId(studentId: string): void {
-  if (studentId.length === 0) {
-    removeItem(SESSION_STUDENT_ID_KEY);
-    return;
-  }
-  writeItem(SESSION_STUDENT_ID_KEY, studentId);
-}
-
-/** 清除登录态（账号名 + token + 学员 ID） */
+/** 清除登录态（账号名 + token） */
 export function clearSessionAccount(): void {
   removeItem(SESSION_ACCOUNT_KEY);
   removeItem(SESSION_TOKEN_KEY);
-  removeItem(SESSION_STUDENT_ID_KEY);
 }
 
 /**

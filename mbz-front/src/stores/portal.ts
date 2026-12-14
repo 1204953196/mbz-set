@@ -22,7 +22,6 @@ import {
   writeSessionAccount,
   writeSessionToken
 } from "@/utils/portalSession";
-import { useSessionStore } from "@/stores/useSession";
 
 export const usePortalStore = defineStore("portal", () => {
   /**
@@ -49,31 +48,19 @@ export const usePortalStore = defineStore("portal", () => {
    */
   const displayName = computed<string>(() => (account.value.length > 0 ? account.value : "已登录"));
 
-  /**
-   * 记录登录账号、凭证与学员 ID（校验由登录页调用真实接口完成），并持久化。
-   *
-   * 答疑 / 学情等业务接口按 studentId 归属数据；登录时必须把真实学员 ID 写进
-   * 跨域会话，否则页面虽已登录，请求仍会带空 studentId 被后端判为游客（400）。
-   */
-  function login(name: string, sessionToken = "", studentId = ""): void {
+  /** 记录登录账号与凭证（校验由登录页调用真实接口完成），并持久化到 sessionStorage */
+  function login(name: string, sessionToken = ""): void {
     account.value = name;
     token.value = sessionToken;
     writeSessionAccount(name);
     writeSessionToken(sessionToken);
-    const session = useSessionStore();
-    session.setStudentId(studentId);
-    // 换账号后不能沿用上一个学员的会话 id
-    session.setConversationId("");
   }
 
-  /** 退出登录：清空内存态与 sessionStorage，并清掉跨域会话里的学员身份 */
+  /** 退出登录：清空内存态与 sessionStorage */
   function logout(): void {
     account.value = "";
     token.value = "";
     clearSessionAccount();
-    const session = useSessionStore();
-    session.setStudentId("");
-    session.setConversationId("");
   }
 
   return { account, token, isLoggedIn, displayName, login, logout };
