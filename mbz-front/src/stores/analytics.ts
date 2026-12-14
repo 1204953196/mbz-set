@@ -58,13 +58,15 @@ export const useAnalyticsStore = defineStore("analytics", () => {
    *
    * revision 用于丢弃过期响应：快速切换学生或重复点击刷新时，较早返回的
    * 请求不能覆盖较新的结果。
+   *
+   * `courseToken` 是课程平台会话，透传给后端读取真实已购课程与课件。
    */
-  async function load(studentId: string): Promise<void> {
+  async function load(studentId: string, courseToken = ""): Promise<void> {
     const current = ++revision;
     loading.value = true;
     error.value = "";
     try {
-      const data = await analyticsApi.student(studentId);
+      const data = await analyticsApi.student(studentId, courseToken);
       if (current !== revision) return;
       profile.value = data.profile;
       sample.value = data.sample ?? emptySample();

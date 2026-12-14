@@ -93,17 +93,12 @@ class PracticeTasks:
         try:
             with self.factory.begin() as session:
                 if operation == "generate":
-                    # 真实账号首次发卷时本地同步缓存还没有学生行；只在缺行时补占位。
-                    # 不能无条件 INSERT IGNORE：对已存在的行它会先取 S 锁，随后的
-                    # SELECT ... FOR UPDATE 要升级成 X 锁，两个并发发起各持 S 锁互等，
-                    # MySQL 直接判 1213 死锁（并发点「章节考试」偶发红）。
-                    # 与 repository.reserve 同口径：先确认缺不缺，再决定插不插。
-                    if session.scalar(select(Student.id).where(Student.id == student_id)) is None:
-                        session.execute(
-                            Student.__table__.insert()
-                            .prefix_with("IGNORE")
-                            .values(id=student_id, name="课程平台学员")
-                        )
+                    # 真实账号首次发卷时本地同步缓存还没有学生行；先补占位再串行检查。
+                    session.execute(
+                        Student.__table__.insert()
+                        .prefix_with("IGNORE")
+                        .values(id=student_id, name="课程平台学员")
+                    )
                     # 同学员的发起操作串行检查，跨标签页的不同任务键也复用在途任务。
                     student = session.scalar(
                         select(Student.id).where(Student.id == student_id).with_for_update()

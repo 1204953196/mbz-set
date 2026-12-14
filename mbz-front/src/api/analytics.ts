@@ -5,20 +5,28 @@
  * 始终以字符串传入，避免雪花 ID 精度丢失。
  */
 
-import { get } from "@/api/http";
+import { request } from "@/api/http";
 import { parseCourseJson } from "@/api/practiceCatalog";
 import type { AnalyticsBoardResponse } from "@/types";
 
 const COURSE_BASE_URL = "https://www.mbz-edu.cn";
 
 export const analyticsApi = {
-  student(studentId: string): Promise<AnalyticsBoardResponse> {
+  /**
+   * 读取学情看板。
+   *
+   * `token` 是课程平台会话：带上它后端才会去课程平台读取真实的已购课程与
+   * 课件数；不带时后端退回本地缓存，页面只能看到练习产生的作答数据。
+   */
+  student(studentId: string, token = ""): Promise<AnalyticsBoardResponse> {
     if (!studentId.trim()) {
       return Promise.reject(new Error("当前登录学员 ID 为空"));
     }
-    return get<AnalyticsBoardResponse>(
-      "/analytics/student/" + encodeURIComponent(studentId)
-    );
+    return request<AnalyticsBoardResponse>({
+      method: "GET",
+      url: "/analytics/student/" + encodeURIComponent(studentId),
+      headers: token.trim() ? { token } : undefined
+    });
   },
 
   /**

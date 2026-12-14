@@ -5,7 +5,6 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from threading import Lock
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
@@ -77,82 +76,41 @@ ESSAY_ITEMS = (
 )
 
 
-def demo_responses(multi_count: int, essay_count: int) -> dict[str, list[dict]]:
-    """按题型准备样例：适配器按题型分批，每批的题位都从 0 开始数。
-
-    题干前缀带零填充序号：发卷时按题干字符串排序（见 workflows._finish），
-    没有序号时题目顺序会被题干里的字符（如 "[-1, -2]"）打乱，演示不可复现。
-    """
-    choices: list[dict] = []
+def demo_responses(multi_count: int, essay_count: int) -> list[dict]:
+    """按正式适配器的调用顺序提供不同题面，参考计数由样例计算。"""
+    payloads: list[dict] = []
     for i, values in enumerate(TRACE_INPUTS[:multi_count]):
         count = sum(value > 0 for value in values)
-        options = [count, count + 1, count + 2, count + 3]
+        choices = [count, count + 1, count + 2, count + 3]
         correct_index = i % 4
-        options[0], options[correct_index] = options[correct_index], options[0]
-        choices.append(
+        choices[0], choices[correct_index] = choices[correct_index], choices[0]
+        payloads.append(
             {
-                "stem": f"{i + 1:02d}. 统计列表 {list(values)} 中的正数，结果是多少？",
+                "stem": f"统计列表 {list(values)} 中的正数，结果是多少？",
                 "options": [
-                    {"label": label, "text": str(value)} for label, value in zip("ABCD", options, strict=True)
+                    {"label": label, "text": str(value)} for label, value in zip("ABCD", choices, strict=True)
                 ],
                 "indexes": [correct_index],
                 "explanation": f"只有大于零的元素才计入，符合条件的元素有 {count} 个。",
             }
         )
-    essays = [
-        {"stem": f"{i + 1:02d}. {stem}", "points": points, "explanation": "；".join(points)}
-        for i, (stem, points) in enumerate(ESSAY_ITEMS[:essay_count])
-    ]
-    scenarios = [
-        {
-            "stem": "01. 怎样验证正数计数函数在边界输入下工作正常？",
-            "scenario": "你负责验收计数函数，只能通过公开输入与输出测试，不能修改函数实现。",
-            "points": ["测试空列表", "测试包含零和负数的列表", "测试含重复正数的列表"],
-            "explanation": "用不同边界输入验证计数条件，并检查重复元素是否分别计数。",
-        }
-    ]
-    code_fills = [
-        {
-            "stem": "01. 补全函数名，使 describe 能调用同一个正数计数函数。",
-            "explanation": "函数定义处的名称需要和 describe 中的调用名称一致。",
-        }
-    ]
-    return {
-        "multi_choice": choices,
-        "short_answer": essays,
-        "scenario": scenarios,
-        "code_fill": code_fills,
-    }
-
-
-class DemoBatchModel(SampleBatchModel):
-    """按批次题型取演示样例。
-
-    适配器按题型分批（20 道选择题会拆成两批），每批的 slot 都从 0 重新数，
-    所以不能再用全局题位取样例——那样第二批会拿到第一批的题型，整批被校验丢弃。
-    偏移量在锁内一次预留，并发批次之间不会互相覆盖。
-    """
-
-    def __init__(self, pools: dict[str, list[dict]]) -> None:
-        self._pools = pools
-        self._cursor: dict[str, int] = {}
-        self._reserve = Lock()
-        super().__init__(self._no_position_question)
-
-    @staticmethod
-    def _no_position_question(index: int) -> dict:
-        raise KeyError(f"演示样例按题型分池，不能按全局题位 {index} 取")
-
-    def questions(self, payload: dict) -> list[dict]:
-        kind = str(payload.get("kind") or "")
-        pool = self._pools.get(kind) or []
-        if not pool:
-            raise KeyError(f"未准备 {kind} 的演示样例")
-        count = int(payload.get("count") or 0)
-        with self._reserve:
-            start = self._cursor.get(kind, 0)
-            self._cursor[kind] = start + count
-        return [pool[(start + index) % len(pool)].copy() for index in range(count)]
+    for stem, points in ESSAY_ITEMS[:essay_count]:
+        payloads.append({"stem": stem, "points": points, "explanation": "；".join(points)})
+    payloads.extend(
+        [
+            {
+                "stem": "怎样验证正数计数函数在边界输入下工作正常？",
+                "scenario": "你负责验收计数函数，只能通过公开输入与输出测试，不能修改函数实现。",
+                "points": ["测试空列表", "测试包含零和负数的列表", "测试含重复正数的列表"],
+                "explanation": "用不同边界输入验证计数条件，并检查重复元素是否分别计数。",
+            },
+            {
+                "stem": "补全函数名，使 describe 能调用同一个正数计数函数。",
+                "explanation": "函数定义处的名称需要和 describe 中的调用名称一致。",
+            },
+        ]
+    )
+    return payloads
 
 
 class StartRequest(BaseModel):
@@ -268,12 +226,11 @@ def create_demo() -> FastAPI:
             content = material[0]["courseDocument"]
             plan = QuestionGenerationAdapter.plan_counts(len(re.sub(r"\s+", "", clean(content))))
             responses = demo_responses(plan.multi_choice, plan.short_answer)
-            # 演示要可复现：并发分批会让题目顺序随调度变化，这里固定串行。
-            adapter = QuestionGenerationAdapter(DemoBatchModel(responses), concurrency=1)
+            adapter = QuestionGenerationAdapter(SampleBatchModel(responses.__getitem__))
             generated = adapter.generate(content, plan, material)
         else:
             responses = demo_responses(20, 5)
-            adapter = QuestionGenerationAdapter(DemoBatchModel(responses), concurrency=1)
+            adapter = QuestionGenerationAdapter(SampleBatchModel(responses.__getitem__))
             generated = adapter.generate_chapter_exam(material)
         return generated
 

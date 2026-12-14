@@ -71,7 +71,7 @@ export const featureDomains: FeatureDomain[] = [
     to: "/analytics",
     owner: "组员4",
     items: [
-      { fr: "FR-022", title: "学习画像", desc: "已购课程数、视频完成度、正确率、主观题均分、最近活跃", to: "/analytics" },
+      { fr: "FR-022", title: "学习画像", desc: "已购课程数、正确率、主观题均分、最近交卷时间", to: "/analytics" },
       { fr: "FR-023", title: "掌握度趋势", desc: "按章节与日期聚合正确率，供折线图展示", to: "/analytics" },
       { fr: "FR-024", title: "薄弱点归因", desc: "正确率低于 60% 的章节取前三并给出改进建议", to: "/analytics" }
     ]

@@ -212,7 +212,7 @@ describe("练习与考试", () => {
     wrapper.unmount();
   });
 
-  it("未独立核题的练习在答题与历史回顾中均保留提示", async () => {
+  it("未独立核题的练习仍可作答，但前端不显示核题提示", async () => {
     const questions = [{ ...question, reviewDegraded: true }];
     vi.mocked(practiceApi.pendingPaper).mockResolvedValueOnce({
       practiceId: "pr_1", sessionType: "practice", totalScore: null, fullScore: 100, questions
@@ -223,12 +223,13 @@ describe("练习与考试", () => {
       await flushPromises();
     };
     await press("继续未交卷练习");
-    expect(wrapper.text()).toContain("本题未完成独立核题");
+    expect(wrapper.findComponent(QuestionRenderer).exists()).toBe(true);
+    expect(wrapper.text()).not.toContain("未完成独立核题");
     wrapper.getComponent(QuestionRenderer).vm.$emit("update:modelValue", [0]);
     await flushPromises();
     await press("提交作答");
-    expect(wrapper.text()).toContain("部分题目只完成了程序校验");
-    expect(wrapper.text()).toContain("本题出卷时未完成独立核题");
+    expect(wrapper.text()).not.toContain("部分题目只完成了程序校验");
+    expect(wrapper.text()).not.toContain("未完成独立核题");
     wrapper.unmount();
   });
 

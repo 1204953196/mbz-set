@@ -4,9 +4,6 @@
       <el-alert :title="error" type="error" :closable="!sessionExpired" @close="error = ''" show-icon role="alert" />
       <el-button v-if="sessionExpired" @click="goLogin">重新登录平台</el-button>
     </div>
-    <el-alert v-if="tab === 'current' && phase === 'paper' && questions.some(question => question.reviewDegraded)"
-      title="核题服务暂不可用，本次练习含未完成独立核题的题目。"
-      type="warning" :closable="false" show-icon role="status" />
     <header class="landscape">
       <StudyLandscape class="art" :exam="isExam" />
       <div class="intro">
@@ -156,7 +153,6 @@
                 <span class="type-chip">{{ typeDifficulty(question) }}</span>
                 <el-icon v-if="hasAnswer(answers[question.questionId])" aria-label="已答"><CircleCheckFilled /></el-icon>
               </header>
-              <p v-if="question.reviewDegraded" class="hint">本题未完成独立核题。</p>
               <QuestionRenderer :question="question" :model-value="answers[question.questionId]" :readonly="busy"
                 @update:model-value="answers[question.questionId] = $event" />
             </article>
@@ -199,8 +195,6 @@
             <ResultPanel class="summary-only" :results="readableResults" :total-score="result.totalScore"
               :full-score="result.fullScore" :correct-count="result.correctCount" :question-count="result.questionCount" />
           </div>
-          <el-alert v-if="resultItems.some(item => item.question.reviewDegraded)" type="warning" :closable="false"
-            title="部分题目只完成了程序校验" show-icon />
           <div class="question-filter" role="group" aria-label="筛选批改结果">
             <button type="button" :aria-pressed="!missedResults" @click="missedResults = false">
               全部题目 <b>{{ resultItems.length }}</b>
@@ -224,7 +218,6 @@
                 <b class="result-question__score">{{ item.grade?.score ?? 0 }} 分</b>
               </div>
             </header>
-            <p v-if="item.question.reviewDegraded" class="hint">本题出卷时未完成独立核题。</p>
             <QuestionRenderer :question="publicQuestion(item.question)" :model-value="item.answer" readonly
               :review="reviewState(item.question, item.answer, item.rawGrade)" />
             <div v-if="showFeedback(item) || item.grade?.explanation" class="result-note result-note--review">
@@ -267,8 +260,6 @@
 
     <el-dialog v-model="reviewVisible" title="逐题回顾" class="review-dialog" width="860px" top="6vh" destroy-on-close>
       <template v-if="review">
-        <el-alert v-if="review.questions.some(q => q.reviewDegraded)" type="warning" :closable="false"
-          title="出卷时核题服务暂不可用，部分题目只完成了程序校验。" />
         <div class="review-score inline spread"><strong>{{ review.courseTitle || title }}</strong><b>{{ review.totalScore ?? "—" }} / {{ review.fullScore }}</b></div>
         <div class="inline spread review-filter">
           <small>共 {{ reviewItems.length }} 题 · 未满分 {{ missedItems.length }} 题</small>
@@ -290,7 +281,6 @@
                 <em :class="{ missed: statusOf(item).tone === 'wrong' || statusOf(item).tone === 'skipped' }">{{ item.grade?.score ?? 0 }} 分</em>
               </span>
             </template>
-            <p v-if="item.question.reviewDegraded" class="hint">本题出卷时未完成独立核题。</p>
             <QuestionRenderer :question="publicQuestion(item.question)" :model-value="item.answer" readonly
               :review="reviewState(item.question, item.answer, item.rawGrade)" />
             <div v-if="showFeedback(item) || item.grade?.explanation" class="result-note result-note--review">

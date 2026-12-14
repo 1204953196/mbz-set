@@ -91,9 +91,9 @@ describe("学情看板", () => {
     setActivePinia(pinia);
     const store = useAnalyticsStore(pinia);
 
-    await store.load("2130590644638494722");
+    await store.load("2130590644638494722", "course-token");
 
-    expect(analyticsApi.student).toHaveBeenCalledWith("2130590644638494722");
+    expect(analyticsApi.student).toHaveBeenCalledWith("2130590644638494722", "course-token");
     expect(store.profile?.overallAccuracy).toBe(0.75);
     expect(store.trend).toHaveLength(2);
     expect(store.weakPoints[0].chapterTitle).toBe("Go 基础");
@@ -111,7 +111,7 @@ describe("学情看板", () => {
     await flushPromises();
 
     expect(analyticsApi.memberId).toHaveBeenCalledWith("course-token");
-    expect(analyticsApi.student).toHaveBeenCalledWith("2130590644638494722");
+    expect(analyticsApi.student).toHaveBeenCalledWith("2130590644638494722", "course-token");
     expect(wrapper.text()).toContain("75.0%");
     expect(wrapper.text()).toContain("0.80");
     expect(wrapper.text()).toContain("Go 基础");
@@ -160,7 +160,7 @@ describe("学情看板", () => {
     wrapper.unmount();
   });
 
-  it("没有视频样本时视频完成度显示为空值", async () => {
+  it("不再展示视频完成度卡片", async () => {
     vi.mocked(analyticsApi.student).mockResolvedValueOnce({
       ...board,
       profile: {
@@ -188,7 +188,10 @@ describe("学情看板", () => {
     });
     await flushPromises();
 
-    expect(wrapper.text()).toContain("—");
+    // 上游课程平台只有课件目录、没有观看进度，因此不再展示完成度。
+    expect(wrapper.text()).not.toContain("视频完成度");
+    expect(wrapper.text()).not.toContain("个视频");
+    expect(wrapper.text()).toContain("已购课程");
     wrapper.unmount();
   });
 });
