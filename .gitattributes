@@ -1,0 +1,18 @@
+# 根目录统一 LF（与各子项目 .gitattributes 一致），
+# 避免 .github/workflows/*.yml、docker-compose.yml 等根级文件在 Windows 上被转成 CRLF。
+* text=auto eol=lf
+
+# 二进制文件：不做行尾转换、不做文本差异
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.zip binary
+*.gz binary
+*.woff binary
+*.woff2 binary
+*.mp3 binary
+*.mp4 binary
+*.pyc binary

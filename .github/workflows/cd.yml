@@ -9,6 +9,12 @@ name: CD
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要部署的 tag（例如 v0.1.6）。由 tag push 触发时留空即可。"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -29,7 +35,8 @@ jobs:
       - name: SSH deploy (build on server)
         uses: appleboy/ssh-action@v1.2.0
         env:
-          MBZ_TAG: ${{ github.ref_name }}
+          # tag push 用 tag 名；手动触发用输入的 tag。
+          MBZ_TAG: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.tag }}
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
@@ -38,13 +45,71 @@ jobs:
           # 首次构建要下 torch，给足时间（默认只有 10 分钟）。
           command_timeout: 100m
           script: |
-            set -e
+            set -euo pipefail
             cd /opt/mbz
-            export MBZ_TAG="$MBZ_TAG"
+
+            NEW_TAG="${MBZ_TAG:?MBZ_TAG is required}"
+            echo "== deploying NEW_TAG=$NEW_TAG =="
+
+            # 记录当前线上版本（回滚目标 + 镜像保留依据）。
+            OLD_TAG="$(grep -E '^MBZ_TAG=' .env 2>/dev/null | head -n1 | cut -d= -f2- || true)"
+            OLD_TAG="${OLD_TAG:-latest}"
+            echo "== previous OLD_TAG=$OLD_TAG =="
+
             REPO="ghcr.io/${{ github.repository }}"
 
+            # 原子写回 .env（先备份）：修掉「发版后 .env 里 MBZ_TAG 永远滞后、
+            # 下次手动 docker compose 拉到不存在的旧镜像」这个高频坑。
+            set_env() {
+              key="$1"; val="$2"
+              [ -f .env ] && cp .env ".env.bak.$(date +%s)"
+              if grep -qE "^${key}=" .env 2>/dev/null; then
+                sed -i "s|^${key}=.*|${key}=${val}|" .env
+              else
+                printf '%s=%s\n' "$key" "$val" >> .env
+              fi
+            }
+
+            # 只保留 {当前, 上一版} 两个 tag 的镜像，其余删掉；上一版永远可秒级回滚。
+            prune_keep() {
+              keep1="$1"; keep2="$2"
+              for svc in mbz-back mbz-front mbz-back-front mbz-milvus; do
+                docker images "$REPO/$svc" --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | while read -r img; do
+                  tag="${img##*:}"
+                  case "$tag" in
+                    "$keep1"|"$keep2"|latest) ;;
+                    *) echo "prune old image: $img"; docker image rm -f "$img" >/dev/null 2>&1 || true ;;
+                  esac
+                done
+              done
+              docker image prune -f >/dev/null 2>&1 || true
+            }
+
+            # 只重建「相比上一版有改动」的服务；首版或 diff 失败时全量构建。
+            # 前端只改一个目录时，后端 11G 镜像不再跟着重下，部署从几十分钟缩到 1~3 分钟。
+            build_changed() {
+              export MBZ_TAG="$NEW_TAG"
+              if [ "$OLD_TAG" = "latest" ]; then
+                echo "首版部署（无历史 tag），全量构建"; docker compose build; return
+              fi
+              changed="$(git -C repo diff --name-only "$OLD_TAG" "$NEW_TAG" 2>/dev/null || true)"
+              if [ -z "$changed" ]; then
+                echo "git diff 为空，全量构建"; docker compose build; return
+              fi
+              svcs=""
+              case "$changed" in *mbz-back/*) svcs="$svcs mbz-back" ;; esac
+              case "$changed" in *mbz-front/*) svcs="$svcs mbz-front" ;; esac
+              case "$changed" in *mbz-back-front/*) svcs="$svcs mbz-back-front" ;; esac
+              case "$changed" in *milvus-lite/*) svcs="$svcs milvus" ;; esac
+              if [ -z "$svcs" ]; then
+                echo "仅根级配置/文档改动，跳过镜像构建"
+              else
+                echo "重建服务:$svcs"
+                docker compose build $svcs
+              fi
+            }
+
             # 服务器本机构建的编排覆盖（构建上下文在 ./repo/* 下）。
-            # 注释与内容保持 ASCII，避免经多层 shell 传递时中文被转码。
             cat > compose.override.yml <<'YAML'
             services:
               milvus:
@@ -83,23 +148,7 @@ jobs:
                     condition: service_healthy
             YAML
 
-            # 只保留「正在被容器使用」的镜像。服务器盘 49G、后端镜像 11G，
-            # 同时留着历史版本会在构建新镜像时把磁盘写满（旧版本随时可以用
-            # MBZ_TAG=旧 tag 重新构建/回滚）。
-            prune_unused() {
-              used_ids=$(docker ps -aq | xargs -r docker inspect -f '{{.Image}}' 2>/dev/null | sort -u || true)
-              for svc in mbz-back mbz-front mbz-back-front mbz-milvus; do
-                for image_id in $(docker images "$REPO/$svc" --no-trunc --format '{{.ID}}' | sort -u); do
-                  if ! printf '%s\n' "$used_ids" | grep -qx "$image_id"; then
-                    echo "prune unused image of $svc: $image_id"
-                    docker image rm -f "$image_id" || true
-                  fi
-                done
-              done
-              docker image prune -f
-            }
-
-            echo "== 同步源码到 $MBZ_TAG =="
+            echo "== 同步源码到 $NEW_TAG =="
             # 国内到 github.com 的 TLS 经常抖动（GnuTLS recv error -110），强制 HTTP/1.1 并重试
             for i in 1 2 3 4 5; do
               if git -C repo -c http.version=HTTP/1.1 fetch --force --tags origin; then
@@ -110,40 +159,88 @@ jobs:
               sleep 5
               if [ "$i" = "5" ]; then echo "git fetch 连续失败，放弃"; exit 1; fi
             done
-            git -C repo checkout --force "$MBZ_TAG"
+            git -C repo checkout --force "$NEW_TAG"
             git -C repo describe --tags
 
             # 编排以仓库为准：docker-compose.yml 从仓库同步（仓库里的 compose.override.yml
             # 是本地开发用的，不能覆盖服务器这份）。
-            ( cd repo && git show "$MBZ_TAG:docker-compose.yml" ) > docker-compose.yml
+            ( cd repo && git show "$NEW_TAG:docker-compose.yml" ) > docker-compose.yml
             docker compose config >/dev/null
 
-            prune_unused
+            # 构建前先清盘：只保留当前线上版本（回滚目标），给 11G 镜像腾空间。
+            prune_keep "$OLD_TAG" "$OLD_TAG"
 
-            echo "== 构建镜像（本地构建，国内镜像源 + BuildKit 缓存）=="
-            docker compose build
+            echo "== 构建镜像（本地构建，国内镜像源 + BuildKit 缓存，只建改动的服务）=="
+            build_changed
+
+            # 构建后再清一次：保留当前 + 新版本，删更老的。
+            prune_keep "$OLD_TAG" "$NEW_TAG"
 
             echo "== 上线 =="
             docker compose up -d
 
+            smoke() {
+              # 业务级冒烟：DB 连通（SELECT 1）+ 两个前端 200 + worker 存活。
+              curl -sf http://127.0.0.1:8000/api/v1/health/db >/dev/null 2>&1 || return 1
+              curl -sf -o /dev/null http://127.0.0.1/ || return 1
+              curl -sf -o /dev/null http://127.0.0.1:8080/ || return 1
+              [ "$(docker inspect -f '{{.State.Running}}' mbz-practice-worker 2>/dev/null)" = "true" ] || return 1
+              return 0
+            }
+
+            rollback() {
+              if [ "$OLD_TAG" = "latest" ]; then
+                echo "无历史版本记录，无法自动回滚"; return 1
+              fi
+              echo "ROLLBACK 到上一版 OLD_TAG=$OLD_TAG（用保留的旧镜像，秒级）"
+              export MBZ_TAG="$OLD_TAG"
+              docker compose up -d || true
+              set_env MBZ_TAG "$OLD_TAG"
+              docker compose ps || true
+            }
+
             echo "== 健康检查 =="
             ok=0
             for i in $(seq 1 30); do
-              if curl -sf http://127.0.0.1:8000/api/v1/health >/dev/null 2>&1; then
-                echo "backend 健康 (attempt $i)"
+              if smoke; then
+                echo "smoke 通过 (attempt $i)"
                 ok=1
                 break
               fi
-              echo "等待 backend 起来 (attempt $i)"
+              echo "等待服务就绪 (attempt $i/30)"
               sleep 10
             done
+
             if [ "$ok" != "1" ]; then
-              echo "backend 未就绪，最近日志："
-              docker logs --tail 60 mbz-back || true
+              echo "冒烟失败，回滚到 $OLD_TAG，最近日志："
+              docker logs --tail 80 mbz-back || true
+              docker logs --tail 40 mbz-practice-worker || true
+              rollback
               exit 1
             fi
-            curl -sf -o /dev/null http://127.0.0.1/ && echo "front 200"
-            curl -sf -o /dev/null http://127.0.0.1:8080/ && echo "back-front 200"
 
-            prune_unused
+            # 成功：把新 tag 原子写回 .env，消除手动同步。
+            set_env MBZ_TAG "$NEW_TAG"
+            echo "== 已成功发布 $NEW_TAG =="
             docker compose ps
+
+  notify:
+    name: Notify deploy result (WeCom)
+    runs-on: ubuntu-latest
+    needs: [deploy]
+    if: always()
+    env:
+      WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
+      RESULT: ${{ needs.deploy.result }}
+    steps:
+      - name: Send WeCom notification
+        run: |
+          if [ -z "$WECOM_WEBHOOK" ]; then echo "WECOM_WEBHOOK not set, skip"; exit 0; fi
+          if [ "$RESULT" = "success" ]; then
+            text="CD deploy OK\nrepo=${GITHUB_REPOSITORY}\ntag=${GITHUB_REF_NAME}\nsha=${GITHUB_SHA::7}\nrun=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          else
+            text="CD deploy FAILED\nrepo=${GITHUB_REPOSITORY}\ntag=${GITHUB_REF_NAME}\nsha=${GITHUB_SHA::7}\nrun=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          fi
+          curl -sf -X POST "$WECOM_WEBHOOK" \
+            -H 'Content-Type: application/json' \
+            -d "$(printf '{"msgtype":"text","text":{"content":"%s"}}' "$text")"

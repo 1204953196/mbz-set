@@ -1,11 +1,21 @@
 /**
- * teaching 域 store **骨架**（组长按任务卡 §3 建骨架，实现由组员3 补全）。
+ * teaching 域 store（owner：组员3）。
+ *
+ * 职责：
+ * - ask：调用 POST /teaching/ask 完成一轮答疑；
+ * - loadConversations / loadMessages：读取历史会话（只读接口），供页面展示与续聊。
  */
 
 import { defineStore } from "pinia";
 import { ref } from "vue";
 
-import { sendTeachingAsk } from "@/api/teaching";
+import {
+  listTeachingConversations,
+  listTeachingMessages,
+  sendTeachingAsk,
+  type TeachingConversationSummary,
+  type TeachingHistoryMessage
+} from "@/api/teaching";
 import { useSessionStore } from "@/stores/useSession";
 import type { SourceRef, TeachingAskResponse } from "@/types";
 
@@ -14,6 +24,11 @@ export const useTeachingStore = defineStore("teaching", () => {
   const error = ref<string>("");
   const sources = ref<SourceRef[]>([]);
   const answered = ref<boolean>(true);
+
+  /** 历史会话列表（最近有消息的排前面） */
+  const conversations = ref<TeachingConversationSummary[]>([]);
+  const conversationsLoading = ref<boolean>(false);
+  const conversationsError = ref<string>("");
 
   function reset(): void {
     loading.value = false;
@@ -49,7 +64,52 @@ export const useTeachingStore = defineStore("teaching", () => {
     }
   }
 
-  return { loading, error, sources, answered, ask, reset };
+  /** 拉取历史会话列表；失败时置空并记录错误，由页面展示重试入口 */
+  async function loadConversations(studentId: string): Promise<void> {
+    conversationsLoading.value = true;
+    conversationsError.value = "";
+    try {
+      const page = await listTeachingConversations({ studentId, page: 1, pageSize: 50 });
+      conversations.value = page.items;
+    } catch (err) {
+      conversationsError.value = err instanceof Error ? err.message : "历史会话加载失败";
+      conversations.value = [];
+    } finally {
+      conversationsLoading.value = false;
+    }
+  }
+
+  /** 拉取某次会话的消息；失败返回 null（错误由调用方决定是否提示） */
+  async function loadMessages(
+    conversationId: string,
+    studentId: string
+  ): Promise<TeachingHistoryMessage[] | null> {
+    try {
+      const page = await listTeachingMessages(conversationId, {
+        studentId,
+        page: 1,
+        pageSize: 100
+      });
+      return page.items;
+    } catch (err) {
+      conversationsError.value = err instanceof Error ? err.message : "历史消息加载失败";
+      return null;
+    }
+  }
+
+  return {
+    loading,
+    error,
+    sources,
+    answered,
+    conversations,
+    conversationsLoading,
+    conversationsError,
+    ask,
+    loadConversations,
+    loadMessages,
+    reset
+  };
 });
 
 export default useTeachingStore;

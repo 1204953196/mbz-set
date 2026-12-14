@@ -4,16 +4,34 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
+  secret-scan:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Detect hardcoded secrets
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+          GITLEAKS_ENABLE_COMMENTS: "false"
+
   backend:
-    name: Backend (ruff + import-linter + pytest)
+    name: Backend (ruff + import-linter + migrations + pytest)
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    needs: [secret-scan]
     defaults:
       run:
         working-directory: mbz-back
@@ -41,7 +59,7 @@ jobs:
     env:
       # 测试库连接串：root 有建库权限，conftest 里的 _ensure_database 直接用它建 mbz_test。
       # MySQL 8 的 caching_sha2_password 走明文 TCP 时需要 RSA 公钥交换，
-      # 由 requirements-dev.txt 里的 cryptography 提供（pymysql 依赖它）。
+      # 由 requirements.txt 里的 pymysql[rsa]（cryptography）提供。
       TEST_DATABASE_URL: mysql+pymysql://root:root@127.0.0.1:3306/mbz_test?charset=utf8mb4
       MYSQL_ROOT_PASSWORD: root
       LLM_PROVIDER: fake
@@ -55,6 +73,40 @@ jobs:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: mbz-back/requirements*.txt
+
+      # 防依赖漂移：requirements.txt 与 pyproject.toml 必须同名对齐，
+      # 否则 CI（走 requirements）与镜像构建（走 pyproject / requirements）会装出不同依赖。
+      - name: Check deps consistency (requirements.txt == pyproject.toml)
+        run: |
+          python - <<'PY'
+          import re, tomllib
+          from pathlib import Path
+
+          def pkg_names(lines):
+              out = set()
+              for ln in lines:
+                  ln = ln.strip()
+                  if not ln or ln.startswith("#") or ln.startswith("-"):
+                      continue
+                  name = re.split(r"[<>=!~\[\];]", ln)[0].strip().lower()
+                  if name:
+                      out.add(name)
+              return out
+
+          req = pkg_names(Path("requirements.txt").read_text(encoding="utf-8").splitlines())
+          data = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+          deps = pkg_names(data["project"]["dependencies"])
+
+          only_req = req - deps
+          only_py = deps - req
+          if only_req or only_py:
+              raise SystemExit(
+                  "dependency drift: only in requirements.txt=" + str(sorted(only_req))
+                  + "; only in pyproject.toml=" + str(sorted(only_py))
+                  + ". Keep both in sync (pyproject.toml is the single source of truth)."
+              )
+          print("deps aligned:", ", ".join(sorted(req)))
+          PY
 
       - name: Install dependencies
         run: |
@@ -100,7 +152,7 @@ jobs:
           else:
               raise SystemExit(
                   "MySQL 连不上：40 次重试全部失败，见上面最后一次报错。\n"
-                  "若报 cryptography is required，检查 requirements-dev.txt 里的 cryptography 是否装上。"
+                  "若报 cryptography is required，确认 requirements.txt 已用 pymysql[rsa]。"
               )
           PY
 
@@ -118,19 +170,54 @@ jobs:
               raise SystemExit(f"alembic must have exactly one head, got {heads}")
           PY
 
+      # 真跑一次迁移（隔离库，跑完即删），抓到「迁移脚本本身在 MySQL 8 上执行失败」这类
+      # 单靠 head 数量校验抓不到的错误；不污染 pytest 使用的 mbz_test。
+      - name: Run migrations (alembic upgrade head, isolated DB)
+        run: |
+          python - <<'PY'
+          import os, subprocess, sys
+          import pymysql
+
+          DB = "mbz_migrate_check"
+          ROOT = dict(host="127.0.0.1", port=3306, user="root", password="root", charset="utf8mb4")
+
+          def sql(stmt: str) -> None:
+              conn = pymysql.connect(**ROOT)
+              try:
+                  with conn.cursor() as cur:
+                      cur.execute(stmt)
+                  conn.commit()
+              finally:
+                  conn.close()
+
+          sql(f"DROP DATABASE IF EXISTS `{DB}`")
+          sql(f"CREATE DATABASE `{DB}` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
+
+          rc = 1
+          try:
+              env = dict(os.environ, DATABASE_URL=f"mysql+pymysql://root:root@127.0.0.1:3306/{DB}?charset=utf8mb4")
+              print(f"running alembic upgrade head against {DB}")
+              rc = subprocess.run(["alembic", "upgrade", "head"], env=env).returncode
+          finally:
+              sql(f"DROP DATABASE IF EXISTS `{DB}`")
+              print(f"dropped {DB}")
+          sys.exit(rc)
+          PY
+
       - name: Ruff
         run: ruff check .
 
       - name: Import linter
         run: lint-imports
 
-      - name: Pytest
-        run: pytest --cov --cov-report=term-missing
+      - name: Pytest (coverage gate >= 80%)
+        run: pytest --cov --cov-fail-under=80 --cov-report=term-missing
 
   front-mbz:
-    name: Front mbz-front (build + test)
+    name: Front mbz-front (test + build)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    needs: [secret-scan]
     defaults:
       run:
         working-directory: mbz-front
@@ -138,7 +225,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          # 与 Dockerfile 的 node:22-alpine 保持一致，避免「CI 过、构建炸」。
+          node-version: 22
           cache: npm
           cache-dependency-path: mbz-front/package-lock.json
       - run: npm ci
@@ -154,6 +242,7 @@ jobs:
     name: Front mbz-back-front (build)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    needs: [secret-scan]
     defaults:
       run:
         working-directory: mbz-back-front
@@ -161,7 +250,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: mbz-back-front/package-lock.json
       - run: npm ci
@@ -171,3 +260,19 @@ jobs:
           name: mbz-back-front-dist
           path: mbz-back-front/dist
           retention-days: 7
+
+  notify:
+    name: Notify failure (WeCom)
+    runs-on: ubuntu-latest
+    needs: [secret-scan, backend, front-mbz, front-backfront]
+    if: failure()
+    env:
+      WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
+    steps:
+      - name: Send WeCom notification
+        run: |
+          if [ -z "$WECOM_WEBHOOK" ]; then echo "WECOM_WEBHOOK not set, skip"; exit 0; fi
+          text="CI failed\nrepo=${GITHUB_REPOSITORY}\nref=${GITHUB_REF_NAME}\nsha=${GITHUB_SHA::7}\nrun=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          curl -sf -X POST "$WECOM_WEBHOOK" \
+            -H 'Content-Type: application/json' \
+            -d "$(printf '{"msgtype":"text","text":{"content":"%s"}}' "$text")"

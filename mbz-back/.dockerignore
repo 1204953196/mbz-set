@@ -1,3 +1,4 @@
+.git
 .venv
 __pycache__
 *.pyc
@@ -5,9 +6,13 @@ __pycache__
 .ruff_cache
 .import_linter_cache
 .coverage
-.uvicorn.err.log
-.uvicorn.out.log
+*.log
 .env
+.env.*
+!.env.example
+.pytest-tmp
+torchinductor_lenovo
+.deepseek-usage
 tests
 docs
 tools

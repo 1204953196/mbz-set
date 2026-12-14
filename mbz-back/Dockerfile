@@ -8,8 +8,17 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     HF_ENDPOINT=https://hf-mirror.com \
     HF_HOME=/app/hf-cache
 
+# torch：整个镜像里最大的一层依赖，单独放一层 —— requirements.txt 一改就不会重下/重装它。
+# 这台服务器没有 GPU，PyPI/Tsinghua 默认就是 CPU 版（约 200MB），无需 CUDA（3GB+）。
+# --mount 的 pip 缓存让「重装」复用已下载的 wheel，网络不重复走。
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install torch
+
+# 其余运行依赖。用 BuildKit 缓存挂载持久化 pip 下载缓存：
+# 依赖清单改动时只下增量包，不必每次全量重下。
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install -r requirements.txt
 
 # 预下载 embedding 模型到镜像内 HF 缓存（运行时 local_files_only 加载）。
 # - 下载走 BuildKit 持久缓存挂载：模型先进 /hf-cache（构建缓存，不占镜像层），

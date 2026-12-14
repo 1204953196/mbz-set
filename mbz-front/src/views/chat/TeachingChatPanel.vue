@@ -1,37 +1,45 @@
 <!--
   对话页 · 答疑标签（组员3 拥有实现）。
-  页面结构：功能清单 → 对话区（消息流 + 溯源折叠），消息流复用公共组件 ChatWindow。
+  页面结构：渐变横幅（标题 + 入口 + 手势插画）→ 对话区（消息流 + 溯源折叠）。
+  历史会话：右侧抽屉列出该学生历史提问，点开后恢复消息流并沿用同一 conversationId 续聊。
 -->
 <template>
   <div class="chat-panel">
-    <div class="chat-panel__head">
-      <div class="chat-panel__intro">
-        <p class="chat-panel__title">答疑助教</p>
-        <p class="chat-panel__sub">基于课件检索作答，回答可溯源到章节原文</p>
+    <section class="chat-hero">
+      <div class="chat-hero__text">
+        <p class="chat-hero__eyebrow">AI 答疑助教</p>
+        <h2 class="chat-hero__title">不懂就问，答案可溯源</h2>
+        <p class="chat-hero__sub">基于课件检索作答，回答会附带章节路径与原文出处</p>
+        <div class="chat-hero__actions">
+          <el-button type="primary" round @click="focusComposer">开始提问</el-button>
+          <el-button
+            type="primary"
+            plain
+            round
+            :disabled="store.loading || restoring"
+            @click="startNew"
+          >+ 新对话</el-button>
+          <el-button round :disabled="restoring" @click="openHistory">历史记录</el-button>
+        </div>
       </div>
-      <el-button
-        v-if="messages.length > 0"
-        text
-        :disabled="store.loading"
-        @click="startNew"
-      >新对话</el-button>
-    </div>
 
-    <ul class="feature-page__list chat-panel__features">
-      <li v-for="item in features" :key="item.fr" class="feature-page__item">
-        <span class="feature-page__fr">{{ item.fr }}</span>
-        <span class="feature-page__body">
-          <span class="feature-page__name">{{ item.title }}</span>
-          <span class="feature-page__desc">{{ item.desc }}</span>
-        </span>
-      </li>
-    </ul>
+      <div class="chat-hero__art" aria-hidden="true">
+        <img
+          class="chat-hero__mascot"
+          src="/images/teaching/einstein-bust.png"
+          alt=""
+          width="132"
+          height="167"
+        />
+      </div>
+    </section>
 
     <div v-if="messages.length === 0 && !store.loading" class="chat-panel__starters">
       <el-button
         v-for="question in starterQuestions"
         :key="question"
         size="small"
+        round
         plain
         @click="send(question)"
       >{{ question }}</el-button>
@@ -41,7 +49,7 @@
       <ChatWindow
         :messages="messages"
         :loading="store.loading && messages.length === 0"
-        :disabled="store.loading"
+        :disabled="store.loading || restoring"
         placeholder="关于课件，想问什么？Ctrl + Enter 发送"
         empty-text="问问课件里的知识点，回答会附带原文出处"
         @send="send"
@@ -51,20 +59,54 @@
     <p v-if="store.loading && messages.length > 0" class="chat-panel__note" role="status">
       正在检索课件并生成回答…
     </p>
+    <p v-else-if="restoring" class="chat-panel__note" role="status">
+      正在加载历史会话…
+    </p>
     <p v-else-if="store.error" class="chat-panel__note chat-panel__note--error" role="alert">
       {{ store.error }}
       <button class="chat-panel__retry" type="button" :disabled="store.loading" @click="retry">
         重试
       </button>
     </p>
+
+    <el-drawer v-model="historyOpen" title="历史记录" size="340px">
+      <el-skeleton v-if="store.conversationsLoading" :rows="4" animated />
+      <p
+        v-else-if="store.conversationsError"
+        class="history-note history-note--error"
+        role="alert"
+      >
+        {{ store.conversationsError }}
+        <button class="chat-panel__retry" type="button" @click="refreshConversations">重试</button>
+      </p>
+      <el-empty v-else-if="store.conversations.length === 0" description="还没有历史会话" />
+      <ul v-else class="history-list">
+        <li v-for="item in store.conversations" :key="item.conversationId">
+          <button
+            class="history-item"
+            :class="{ 'history-item--active': item.conversationId === session.conversationId }"
+            type="button"
+            :disabled="restoring"
+            @click="selectConversation(item)"
+          >
+            <span class="history-item__title">{{ conversationTitle(item) }}</span>
+            <span class="history-item__meta">
+              {{ item.messageCount }} 条消息<template v-if="formatTime(item.lastMessageAt)">
+                · {{ formatTime(item.lastMessageAt) }}
+              </template>
+            </span>
+          </button>
+        </li>
+      </ul>
+    </el-drawer>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { nextTick, onMounted, ref, watch } from "vue";
 
+import type { TeachingConversationSummary, TeachingHistoryMessage } from "@/api/teaching";
 import ChatWindow from "@/components/ChatWindow.vue";
-import { featureDomains } from "@/config/features";
 import { useSessionStore } from "@/stores/useSession";
 import { useTeachingStore } from "@/stores/teaching";
 import type { ChatMessage } from "@/types";
@@ -75,27 +117,34 @@ import type { ChatMessage } from "@/types";
  * 页面结构口径：
  * - 需登录：studentId / conversationId 来自跨域会话 store，路由守卫已拦未登录直达；
  * - 请求走 stores/teaching.ask → api/teaching.sendTeachingAsk → api/http 统一实例；
+ * - 历史会话走 api/teaching.listTeachingConversations / listTeachingMessages（只读）；
+ * - 选中历史会话后只切换 conversationId，续聊仍用现有 POST /teaching/ask
+ *   （后端按 conversationId 取最近消息作为多轮上下文）；
  * - 消息流复用公共组件 ChatWindow，助手消息携带 SourceRef 溯源（02 文档 §7）；
  * - 检索置信度不足时后端返回固定兜底话术（answered=false），这里原样展示；
- * - 三态齐全：loading / empty / error；错误提示由 axios 拦截器统一弹出，
- *   面板内只保留一条重试入口，不重复弹。
+ * - 主界面不展示 FR 编号清单，功能说明只在页面文案里说明。
  */
 const store = useTeachingStore();
 const session = useSessionStore();
 
-/** 本域功能清单（单一数据源：config/features.ts） */
-const features = computed(() => featureDomains.find((domain) => domain.key === "teaching")?.items ?? []);
-
+/**
+ * 预设问题：按资料库里的真实课程 PDF 主题预设（知识图谱 / LangGraph / MCP / Agent）。
+ * 这些词能在课件原文里检索到，避免点了预设却命中兜底话术。
+ */
 const starterQuestions: readonly string[] = [
-  "这一章的核心概念是什么？",
-  "能用一个例子解释这个知识点吗？",
-  "这个知识点在实际开发中怎么用？"
+  "LangGraph 的核心概念是什么？",
+  "MCP 和 Agent 是什么关系？",
+  "知识图谱是怎么构建的？"
 ];
 
 const messages = ref<ChatMessage[]>([]);
 /** 发送失败的那条消息文本，用于重试（失败时用户消息仍留在消息流里） */
 const failedText = ref<string>("");
 const chatRef = ref<HTMLElement | null>(null);
+/** 历史抽屉开关 */
+const historyOpen = ref<boolean>(false);
+/** 正在恢复某次历史会话的消息 */
+const restoring = ref<boolean>(false);
 
 /** 生成 length 位十六进制随机串（ID 形状：{前缀}_{12 位 hex}） */
 function randomHex(length: number): string {
@@ -121,17 +170,97 @@ function ensureConversation(): void {
   }
 }
 
-/** 换新对话：清空消息流并换一个新的 conversationId */
+/** 历史列表标题：首条提问；为空时给占位文案 */
+function conversationTitle(item: TeachingConversationSummary): string {
+  const question = item.firstQuestion?.trim() ?? "";
+  return question.length > 0 ? question : "未命名会话";
+}
+
+/** 后端时间是 naive UTC（无时区后缀），补 Z 后再按本地时区展示 */
+function formatTime(value: string | null): string {
+  if (!value) {
+    return "";
+  }
+  const normalized = /[zZ]|[+-]\d{2}:\d{2}$/.test(value) ? value : `${value}Z`;
+  const time = new Date(normalized);
+  if (Number.isNaN(time.getTime())) {
+    return "";
+  }
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${time.getMonth() + 1}月${time.getDate()}日 ${pad(time.getHours())}:${pad(time.getMinutes())}`;
+}
+
+function toChatMessage(record: TeachingHistoryMessage): ChatMessage {
+  return {
+    id: record.messageId,
+    role: record.role,
+    content: record.message,
+    sources: record.sources ?? undefined,
+    createdAt: record.createdAt ?? undefined
+  };
+}
+
+function refreshConversations(): void {
+  void store.loadConversations(session.studentId);
+}
+
+function openHistory(): void {
+  historyOpen.value = true;
+  refreshConversations();
+}
+
+/** 「开始提问」把光标放进输入框（消息区滚动由 ChatWindow 自己维护） */
+function focusComposer(): void {
+  chatRef.value?.querySelector<HTMLTextAreaElement>("textarea")?.focus();
+}
+
+/** 用后端返回的消息恢复消息流；失败时返回 false 并保留当前会话 */
+async function restoreMessages(conversationId: string): Promise<boolean> {
+  restoring.value = true;
+  try {
+    const items = await store.loadMessages(conversationId, session.studentId);
+    if (items === null) {
+      return false;
+    }
+    messages.value = items.map(toChatMessage);
+    return true;
+  } finally {
+    restoring.value = false;
+  }
+}
+
+async function selectConversation(item: TeachingConversationSummary): Promise<void> {
+  if (restoring.value || store.loading) {
+    return;
+  }
+  if (item.conversationId === session.conversationId) {
+    historyOpen.value = false;
+    return;
+  }
+  const restored = await restoreMessages(item.conversationId);
+  if (!restored) {
+    return;
+  }
+  session.setConversationId(item.conversationId);
+  failedText.value = "";
+  store.reset();
+  historyOpen.value = false;
+  await nextTick();
+  scrollToBottom();
+}
+
+/** 换新对话：清空消息流、换新的 conversationId，并把光标放回输入框 */
 function startNew(): void {
   messages.value = [];
   failedText.value = "";
   store.reset();
   session.setConversationId(newConversationId());
+  focusComposer();
 }
 
 async function send(text: string): Promise<void> {
   const content = text.trim();
-  if (content.length === 0 || store.loading) {
+  if (content.length === 0 || store.loading || restoring.value) {
     return;
   }
   ensureConversation();
@@ -171,6 +300,8 @@ async function request(content: string): Promise<void> {
       createdAt: new Date().toISOString()
     }
   ];
+  // 首轮问答后会话才落库，这里刷新列表让新会话/时间戳同步
+  refreshConversations();
 }
 
 /** 新消息到达后把消息区滚到底（ChatWindow 只负责渲染，滚动由使用方驱动） */
@@ -185,6 +316,14 @@ watch(messages, async () => {
   await nextTick();
   scrollToBottom();
 });
+
+onMounted(async () => {
+  await store.loadConversations(session.studentId);
+  // 刷新页面后沿用当前 conversationId，把已存在的消息流恢复出来
+  if (session.conversationId.length > 0) {
+    await restoreMessages(session.conversationId);
+  }
+});
 </script>
 
 <style scoped>
@@ -194,36 +333,106 @@ watch(messages, async () => {
   min-height: 520px;
 }
 
-.chat-panel__head {
+/* ---------- 顶部横幅 ---------- */
+.chat-hero {
+  position: relative;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-4);
+  padding: 22px 26px;
+  overflow: hidden;
+  background: linear-gradient(115deg, #e8f2ff 0%, #f7fbff 58%, #e6f4ff 100%);
+  border: 1px solid #d8eafe;
+  border-radius: var(--radius-card);
 }
 
-.chat-panel__intro {
+.chat-hero::after {
+  content: "";
+  position: absolute;
+  top: -90px;
+  right: -60px;
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(59, 130, 246, 0.16) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.chat-hero__text {
+  position: relative;
+  z-index: 1;
   min-width: 0;
 }
 
-.chat-panel__title {
+.chat-hero__eyebrow {
   margin: 0;
-  font-size: 17px;
+  color: var(--link);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+
+.chat-hero__title {
+  margin: 6px 0 0;
+  color: var(--ink);
+  font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  color: var(--ink);
 }
 
-.chat-panel__sub {
-  margin: 2px 0 0;
+.chat-hero__sub {
+  margin: 6px 0 0;
+  color: var(--ink-2);
   font-size: 13px;
   line-height: 1.5;
-  color: var(--ink-3);
 }
 
-.chat-panel__features {
-  margin-top: var(--space-3);
+.chat-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
 }
 
+.chat-hero__art {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 156px;
+  flex-shrink: 0;
+}
+
+/* 白色柔光垫在吉祥物背后，让它从渐变底色上“浮”起来 */
+.chat-hero__art::before {
+  content: "";
+  position: absolute;
+  inset: 12px -8px -12px -8px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0) 68%
+  );
+  pointer-events: none;
+}
+
+.chat-hero__mascot {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 132px;
+  height: auto;
+  filter: drop-shadow(0 10px 20px rgba(37, 99, 235, 0.16));
+  /* 底部渐隐，避免半身像出现生硬裁切线 */
+  -webkit-mask-image: linear-gradient(to bottom, #000 84%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 84%, transparent 100%);
+}
+
+/* ---------- 开场问题 ---------- */
 .chat-panel__starters {
   display: flex;
   flex-wrap: wrap;
@@ -231,6 +440,7 @@ watch(messages, async () => {
   padding: var(--space-3) 0 var(--space-2);
 }
 
+/* ---------- 对话区 ---------- */
 .chat-panel__chat {
   display: flex;
   flex: 1;
@@ -278,7 +488,88 @@ watch(messages, async () => {
   cursor: not-allowed;
 }
 
-@media (max-width: 640px) {
+/* ---------- 历史记录抽屉 ---------- */
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration-base) ease,
+    border-color var(--duration-base) ease;
+}
+
+.history-item:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.history-item:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.history-item--active {
+  border-color: var(--blue);
+  background: var(--surface-2);
+}
+
+.history-item__title {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-item__meta {
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.history-note {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+
+.history-note--error {
+  color: var(--red-ink);
+}
+
+@media (max-width: 720px) {
+  .chat-hero {
+    padding: 18px 18px;
+  }
+
+  .chat-hero__art {
+    display: none;
+  }
+
+  .chat-hero__title {
+    font-size: 18px;
+  }
+
   .chat-panel {
     min-height: 420px;
   }

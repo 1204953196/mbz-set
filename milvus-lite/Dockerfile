@@ -8,7 +8,8 @@
 # 将来换完整版 Milvus，只要把 MILVUS_URI 指过去，业务代码一行都不用改。
 FROM python:3.11-slim
 ENV PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
-RUN pip install --no-cache-dir "pymilvus==3.0.4" "milvus-lite==3.2.2"
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install "pymilvus==3.0.4" "milvus-lite==3.2.2"
 COPY server.py /app/server.py
 EXPOSE 19530
 CMD ["python", "/app/server.py"]

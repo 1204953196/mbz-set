@@ -21,26 +21,11 @@ interface TaskResponse<T> {
 
 // 存储被禁用或已满时，同一页面内仍保留重试所需的幂等键。
 const pendingKeys = new Map<string, string>();
-
-/**
- * 任务键：crypto.randomUUID 只在**安全上下文**（HTTPS 或 localhost）存在，
- * 部署在 http://IP 时是 undefined，退回 getRandomValues 拼 UUID v4。
- */
-function randomKey(): string {
-  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
-  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
-}
-
 function requestKey(key: string): string {
   let id = pendingKeys.get(key);
   if (id) return id;
   try { id = sessionStorage.getItem(key) ?? undefined; } catch { /* 使用内存 */ }
-  id ??= randomKey();
+  id ??= crypto.randomUUID();
   pendingKeys.set(key, id);
   try { sessionStorage.setItem(key, id); } catch { /* 使用内存 */ }
   return id;
@@ -51,22 +36,8 @@ function finishKey(key: string): void {
   try { sessionStorage.removeItem(key); } catch { /* 存储不可用 */ }
 }
 
-/** FNV-1a 64 位：只用来把输入压成稳定的本地幂等键，不做安全用途。 */
-function stableDigest(text: string): string {
-  let hash = 0xcbf29ce484222325n;
-  for (const byte of new TextEncoder().encode(text)) {
-    hash = ((hash ^ BigInt(byte)) * 0x100000001b3n) & 0xffffffffffffffffn;
-  }
-  return hash.toString(16).padStart(16, "0");
-}
-
 async function inputDigest(input: unknown): Promise<string> {
-  const text = JSON.stringify(input);
-  const subtle = globalThis.crypto?.subtle;
-  // 部署在 http://IP 时不是安全上下文，crypto.subtle 不存在，
-  // 直接调用会抛 "Cannot read properties of undefined (reading 'digest')"。
-  if (!subtle) return stableDigest(text);
-  const digest = await subtle.digest("SHA-256", new TextEncoder().encode(text));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(input)));
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
