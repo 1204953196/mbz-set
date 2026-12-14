@@ -63,7 +63,7 @@ class SampleBatchModel(FakeLLMAdapter):
         if isinstance(material, list) and material:
             first = next((row for row in material if not row.get("contextOnly")), material[0])
             first_id = first.get("id")
-        questions = [self.question_for(index).copy() for index in range(payload["count"])]
+        questions = self.questions(payload)
         for question in questions:
             if first_id and "sourceRefs" not in question:
                 question["sourceRefs"] = [first_id]
@@ -77,3 +77,11 @@ class SampleBatchModel(FakeLLMAdapter):
                 question.setdefault("rubric", sample_rubric())
         content = json.dumps({"questions": questions}, ensure_ascii=False)
         return record.model_copy(update={"content": content})
+
+    def questions(self, payload: dict) -> list[dict]:
+        """本批次要返回的样例题。
+
+        默认按题位取值；需要按题型分池的实现可覆写（适配器按题型分批，
+        每批的 slot 都从 0 重新数）。
+        """
+        return [self.question_for(index).copy() for index in range(payload["count"])]
