@@ -5,8 +5,11 @@
 
 from __future__ import annotations
 
+import os
+import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from threading import Event, Thread
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -28,14 +31,39 @@ APP_VERSION = "0.1.0"
 APP_DESCRIPTION = "码帮智 · 教育智能体平台 —— 后端服务（组长维护 shared/ + api/）"
 
 
+def _inline_worker_enabled(env: str) -> bool:
+    """内联 Worker 只允许 dev 环境；生产/测试必须使用独立 Worker 进程。"""
+    value = os.getenv("PRACTICE_WORKER_INLINE", "").strip().lower()
+    if env.strip().lower() != "dev":
+        if value in {"1", "true", "yes", "on"}:
+            logger.warning("event=practice_worker_inline_ignored", env=env)
+        return False
+    if value:
+        return value in {"1", "true", "yes", "on"}
+    return True
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[dict]:
-    """应用生命周期：启动时自愈被打断的资料入库，关闭时释放 LLM 底层连接池。"""
+    """应用生命周期：启动时自愈被打断的资料入库，关闭时停止内置 Worker 并释放 LLM 连接池。"""
     recover_interrupted_kb_documents()
+    settings = get_settings()
+    stop = Event()
+    worker: Thread | None = None
+    testing = "pytest" in sys.modules or bool(os.getenv("PYTEST_CURRENT_TEST"))
+    if not testing and _inline_worker_enabled(settings.app_env):
+        from api.practice_worker import run_worker
+
+        worker = Thread(target=run_worker, args=(stop,), daemon=True, name="practice-worker")
+        worker.start()
+        logger.info("event=practice_worker_inline_started")
     try:
         async with sales_lifespan(app) as state:
             yield state
     finally:
+        stop.set()
+        if worker is not None:
+            worker.join(timeout=5)
         close_llm_cache()
         logger.info("event=app_shutdown")
 

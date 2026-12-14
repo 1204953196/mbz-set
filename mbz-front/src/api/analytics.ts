@@ -40,13 +40,14 @@ export const analyticsApi = {
       message?: string;
       data?: { userInfo?: { id?: string | number } | null };
     };
-    const id = payload.data?.userInfo?.id;
-    if (
-      !response.ok
-      || payload.code !== 20000
-      || (typeof id !== "string" && typeof id !== "number")
-    ) {
+    if (!response.ok || payload.code !== 20000) {
       throw new Error(payload.message || "课程平台登录状态已失效");
+    }
+    const id = payload.data?.userInfo?.id;
+    // token 过期时对方仍返回 code=20000 + message="成功"，只是 userInfo 为 null；
+    // 这种“成功但没身份”必须单独判定，否则页面会弹出「成功」当错误提示。
+    if (typeof id !== "string" && typeof id !== "number") {
+      throw new Error("课程平台登录状态已失效，请重新登录");
     }
     return String(id);
   }

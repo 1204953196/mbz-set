@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { analyticsApi } from "@/api/analytics";
 import { useAnalyticsStore } from "@/stores/analytics";
 import { usePortalStore } from "@/stores/portal";
+import { usePracticeStore } from "@/stores/practice";
 import AnalyticsBoardView from "@/views/analytics/AnalyticsBoardView.vue";
 
 vi.mock("@/api/analytics", () => ({
@@ -120,6 +121,27 @@ describe("学情看板", () => {
     expect(wrapper.text()).toContain("变量作用域");
     expect(wrapper.text()).toContain("多选题");
     expect(wrapper.find(".trend-chart").exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("演示模式下不会拿本地桩学员去查真实库", async () => {
+    // DEV + admin 且门户没有 token 时，练习 store 处于演示模式，studentId 是桩值 9300001。
+    // 学情看板不允许拿桩 ID 去查真实库，此时应提示重新登录而不是发请求。
+    const pinia = createPinia();
+    const portal = usePortalStore(pinia);
+    const practice = usePracticeStore(pinia);
+    portal.login("admin", "");
+    expect(practice.demoMode).toBe(true);
+    expect(practice.studentId).toBe("9300001");
+
+    const wrapper = mount(AnalyticsBoardView, {
+      global: { plugins: [pinia, ElementPlus] }
+    });
+    await flushPromises();
+
+    expect(analyticsApi.memberId).not.toHaveBeenCalled();
+    expect(analyticsApi.student).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain("未找到当前登录学员");
     wrapper.unmount();
   });
 

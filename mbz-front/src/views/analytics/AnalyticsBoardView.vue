@@ -259,11 +259,15 @@ function typeLabel(value: string): string {
 /**
  * 解析当前学员 ID。
  *
- * 优先复用练习页已经验证过的真实课程平台身份；页面刷新后练习 store 为空，
- * 则用门户 token 重新读取会员 ID。不能退回 useSession 的默认演示学生。
+ * 只认**真实登录身份**：练习页已连上课程平台时直接复用它的会员 ID；否则用门户
+ * token 重新读取会员 ID。
+ *
+ * 学情看板的数据是学员自己的学习记录，因此演示模式（`demoMode`）下练习 store 里
+ * 的本地桩学员（9300001）不能当身份用，否则会拿桩 ID 去查真实库；同样也不退回
+ * useSession 的默认演示学生。
  */
 async function resolveStudentId(): Promise<string> {
-  if (practice.studentId) return practice.studentId;
+  if (!practice.demoMode && practice.studentId) return practice.studentId;
   if (!portal.token.trim()) return "";
   return analyticsApi.memberId(portal.token);
 }
