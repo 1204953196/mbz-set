@@ -1,5 +1,6 @@
 /** 组员 1 的冻结练习接口。出题与批改使用独立的等待时限。 */
 import { ApiError, request } from "@/api/http";
+import { sha256Hex } from "@/utils/sha256";
 import type {
   AvailableVideosResponse, ChapterExamRequest, PracticeDetailResponse, PracticeHistoryResponse,
   PracticePendingResponse, PracticeStartRequest, PracticeStartResponse, PracticeSubmitRequest,
@@ -21,11 +22,29 @@ interface TaskResponse<T> {
 
 // 存储被禁用或已满时，同一页面内仍保留重试所需的幂等键。
 const pendingKeys = new Map<string, string>();
+
+/** randomUUID 也只在安全上下文可用，HTTP 局域网访问时退回手动生成 UUID v4。 */
+function newRequestId(): string {
+  try {
+    const id = globalThis.crypto?.randomUUID?.();
+    if (id) return id;
+  } catch { /* 继续使用 getRandomValues */ }
+  const bytes = new Uint8Array(16);
+  try { globalThis.crypto?.getRandomValues?.(bytes); }
+  catch {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 function requestKey(key: string): string {
   let id = pendingKeys.get(key);
   if (id) return id;
   try { id = sessionStorage.getItem(key) ?? undefined; } catch { /* 使用内存 */ }
-  id ??= crypto.randomUUID();
+  id ??= newRequestId();
   pendingKeys.set(key, id);
   try { sessionStorage.setItem(key, id); } catch { /* 使用内存 */ }
   return id;
@@ -36,9 +55,18 @@ function finishKey(key: string): void {
   try { sessionStorage.removeItem(key); } catch { /* 存储不可用 */ }
 }
 
+const textEncoder = new TextEncoder();
+
 async function inputDigest(input: unknown): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(input)));
-  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  const bytes = textEncoder.encode(JSON.stringify(input));
+  try {
+    const subtle = globalThis.crypto?.subtle;
+    if (subtle) {
+      const digest = await subtle.digest("SHA-256", bytes);
+      return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    }
+  } catch { /* HTTP 非安全上下文没有 subtle，或调用被浏览器拒绝时使用纯 JS 摘要 */ }
+  return sha256Hex(bytes);
 }
 
 async function jobScope(student: string, action: string): Promise<string> {

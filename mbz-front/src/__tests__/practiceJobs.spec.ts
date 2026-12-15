@@ -36,3 +36,15 @@ it("通信中断后重试保留请求键，其他学生或考试的恢复不影�
   await practiceApi.start(data,"");
   expect(keyAt(3)).toBe(keyAt(0));
 });
+
+it("HTTP 非安全上下文没有 subtle 和 randomUUID 时仍能生成并复用请求键",async () => {
+  vi.stubGlobal("crypto", {
+    getRandomValues: (bytes: Uint8Array) => webcrypto.getRandomValues(bytes)
+  });
+  send.mockRejectedValueOnce(new Error("offline"));
+  await expect(practiceApi.start(data,"")).rejects.toThrow();
+  send.mockResolvedValueOnce(success);
+  await practiceApi.start(data,"");
+  expect(keyAt(1)).toBe(keyAt(0));
+  expect(keyAt(0)).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
