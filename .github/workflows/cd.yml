@@ -9,10 +9,18 @@ name: CD
 on:
   push:
     tags: ["v*"]
+  # CI 在 main 上成功后自动触发 CD。用 workflow_run 而不是在 ci.yml 里直接部署：
+  # 部署逻辑仍集中在 cd.yml，且 workflow_run 只会在默认分支的 workflow 文件上执行，
+  # PR 里的代码改不了部署脚本。deploy job 里还会校验 conclusion/event/head_branch，
+  # 只有 main 的 push 触发的 CI 成功才会真正部署。
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       tag:
-        description: "要部署的 tag（例如 v0.1.6）。由 tag push 触发时留空即可。"
+        description: "要部署的 tag 或 commit SHA（例如 v0.1.6）。由 tag push / CI 自动触发时留空即可。"
         required: false
         type: string
 
@@ -20,7 +28,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: cd-${{ github.ref }}
+  # 生产只有一台服务器：自动部署（CI 成功）与 tag 发布共用同一组，必须串行，
+  # 否则两次 CD 并发 SSH 会互相覆盖代码/镜像。
+  group: cd-production
   cancel-in-progress: false
 
 jobs:
@@ -29,14 +39,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 150
     environment: production
+    # tag push / 手动触发直接部署；workflow_run 只在 main 的 push 触发的 CI 成功时部署。
+    if: >-
+      github.event_name == 'push' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
     steps:
       - uses: actions/checkout@v4
 
       - name: SSH deploy (build on server)
         uses: appleboy/ssh-action@v1.2.0
         env:
-          # tag push 用 tag 名；手动触发用输入的 tag。
-          MBZ_TAG: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.tag }}
+          # tag push 用 tag 名；CI 自动触发用被 CI 验证过的 commit SHA；手动触发用输入的 tag。
+          MBZ_TAG: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || (github.event_name == 'push' && github.ref_name || github.event.inputs.tag) }}
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
@@ -150,8 +168,10 @@ jobs:
 
             echo "== 同步源码到 $NEW_TAG =="
             # 国内到 github.com 的 TLS 经常抖动（GnuTLS recv error -110），强制 HTTP/1.1 并重试
+            # 显式更新 origin/main：CI 自动部署传入的是 main 上的 commit SHA，
+            # 只 fetch tags 在单分支克隆/历史不完整时可能拿不到该提交。
             for i in 1 2 3 4 5; do
-              if git -C repo -c http.version=HTTP/1.1 fetch --force --tags origin; then
+              if git -C repo -c http.version=HTTP/1.1 fetch --force --tags origin "+refs/heads/main:refs/remotes/origin/main"; then
                 echo "git fetch ok (attempt $i)"
                 break
               fi
@@ -228,18 +248,20 @@ jobs:
     name: Notify deploy result (WeCom)
     runs-on: ubuntu-latest
     needs: [deploy]
-    if: always()
+    # deploy 被 if 跳过（例如 CI 失败触发的 workflow_run）时不重复告警。
+    if: always() && needs.deploy.result != 'skipped'
     env:
       WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
       RESULT: ${{ needs.deploy.result }}
+      DEPLOY_REF: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || (github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref_name) }}
     steps:
       - name: Send WeCom notification
         run: |
           if [ -z "$WECOM_WEBHOOK" ]; then echo "WECOM_WEBHOOK not set, skip"; exit 0; fi
           if [ "$RESULT" = "success" ]; then
-            text="CD deploy OK\nrepo=${GITHUB_REPOSITORY}\ntag=${GITHUB_REF_NAME}\nsha=${GITHUB_SHA::7}\nrun=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            text="CD deploy OK\nrepo=${GITHUB_REPOSITORY}\nref=${DEPLOY_REF}\nsha=${GITHUB_SHA::7}\nrun=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           else
-            text="CD deploy FAILED\nrepo=${GITHUB_REPOSITORY}\ntag=${GITHUB_REF_NAME}\nsha=${GITHUB_SHA::7}\nrun=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            text="CD deploy FAILED\nrepo=${GITHUB_REPOSITORY}\nref=${DEPLOY_REF}\nsha=${GITHUB_SHA::7}\nrun=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           fi
           curl -sf -X POST "$WECOM_WEBHOOK" \
             -H 'Content-Type: application/json' \

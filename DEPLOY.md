@@ -6,9 +6,12 @@
   - `mbz-back`：ruff + lint-imports + pytest（CI 内起 MySQL 8 服务容器）
   - `mbz-front`：vitest + 构建
   - `mbz-back-front`：构建
-- **CD**（`.github/workflows/cd.yml`）：打 tag `v*`（如 `v0.1.1`）时触发
+- **CD**（`.github/workflows/cd.yml`）：
+  - **自动**：main 上的 CI 成功后自动触发（`workflow_run`），部署本次 CI 验证过的 commit
+    SHA（镜像 tag 也是该 SHA）。CI 失败不会部署；
+  - 仍支持打 tag `v*`（如 `v0.1.1`）或手动 `workflow_dispatch` 部署指定 tag/commit。
   1. SSH 登录服务器：`git fetch`（强制 HTTP/1.1 + 重试，避开国内 TLS 抖动）+
-     `checkout <tag>`
+     `checkout <tag 或 commit SHA>`
   2. 按 tag 里的版本重写 `/opt/mbz/docker-compose.yml` 与 `compose.override.yml`
      （编排以仓库为准，服务器不用手工维护）
   3. 清掉没在用的旧镜像 → `docker compose build` → `docker compose up -d`
@@ -129,6 +132,8 @@ SEED_ON_STARTUP=true
 `docker-compose.yml` 里默认占位 `OWNER/mbz-set`，改成你的 `<GitHub用户名>/mbz-set`（或在 `/opt/mbz/.env` 里设 `GHCR_REPO`）。
 
 ## 发布
+
+平时只需 push 到 main，CI 全绿后 CD 会自动部署该 commit；也可以显式打版本 tag：
 
 ```powershell
 git tag -a v0.1.1 -m "发版说明"
