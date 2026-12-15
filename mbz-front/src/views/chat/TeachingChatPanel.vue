@@ -74,15 +74,112 @@ import { Back, ChatDotRound, Plus, Right, Loading, Clock } from "@element-plus/i
 import ChatWindow from "@/components/ChatWindow.vue";
 import { useTeachingStore } from "@/stores/teaching";
 import { useSessionStore } from "@/stores/useSession";
+import { usePortalStore } from "@/stores/portal";
 import { maskContact } from "@/utils/privacy";
+import { COURSE_PAGE_SIZE, fetchMyCourseList, type MbzEduCourseItem } from "@/api/mbzEdu";
 import type { TeachingConversationSummary } from "@/api/teaching";
 
-const starters = ["Java 中的接口和抽象类有什么区别？", "用一个例子解释 MySQL 的联合索引", "Transformer 里的注意力机制是怎么工作的？"];
+/** 未购课或课程读取失败时的通用问题；有课程时优先展示课程知识点问题 */
+const FALLBACK_STARTERS = [
+  "Java 中的接口和抽象类有什么区别？",
+  "用一个例子解释 MySQL 的联合索引",
+  "Transformer 里的注意力机制是怎么工作的？"
+];
+
+/**
+ * 课程 ID → 该课程的知识点提问（外部 ID 全程按字符串，与 portal/catalog.json 对齐）。
+ * 纯查表，不调用 LLM，结果稳定可测；新课程用课程名兜底生成问题。
+ */
+const COURSE_STARTERS: Readonly<Record<string, readonly string[]>> = {
+  "1947866074820304898": ["Transformer 的注意力机制是怎么工作的？", "位置编码在 Transformer 里起什么作用？"],
+  "1473766052560158722": ["Java 里的变量和数组怎么用？", "条件语句和循环语句有什么区别？"],
+  "1486870786752380930": ["Vue 的响应式数据是怎么更新的？", "Vue 组件之间怎么通信？"],
+  "1928275357156421633": ["MySQL 的联合索引怎么用才有效？", "多表关联查询该怎么写？"],
+  "2033792899345473538": ["知识库检索在 LangChain 里是怎么串起来的？", "Agent 的工具调用流程是怎样的？"],
+  "1592816960908980226": ["Spring Boot 的自动配置是怎么生效的？", "Spring Boot 里怎么管理依赖？"],
+  "1517831806391955457": ["JavaScript 怎么处理页面点击事件？", "用 jQuery 怎么选择并修改页面元素？"],
+  "1473767671121092610": ["Redis 常用数据类型分别适合什么场景？", "Redis 的缓存过期策略怎么设置？"],
+  "2014626224582877186": ["GPU 和 NPU 在推理部署上有什么区别？", "怎么估算大模型推理需要的显存？"],
+  "2033791137406443522": ["用 Neo4j 怎么表示实体和关系？", "知识图谱怎么用到问答项目里？"],
+  "2047312790451048449": ["LoRA 微调的基本原理是什么？", "微调后的模型怎么用 FastAPI 发布成服务？"],
+  "2082005650240622594": ["检索增强（RAG）在智能问答里怎么落地？", "从微调到推理部署要经历哪些步骤？"],
+  "1563481814751252481": ["前后端分离项目里接口是怎么设计的？", "页面和后端数据是怎么联调的？"],
+  "1534780243352064002": ["队列结构怎么用在银行叫号场景？", "叫号调度算法该怎么设计？"],
+  "1568473345446907906": ["零基础学 AI 应用开发该按什么顺序学？", "怎么把学到的模型能力做成应用？"],
+  "1571788819375067138": ["MyBatis-Plus 的条件构造器怎么用？", "怎么用 MyBatis-Plus 做增删改查？"],
+  "1578993769381367809": ["停车业务的开发流程是怎样的？", "项目里怎么连接前端页面和后端服务？"],
+  "1585545070953107457": ["商城项目里订单流程怎么设计？", "页面、后端业务逻辑和 MySQL 是怎么配合的？"],
+  "1594643464903094273": ["Git 提交、分支和合并的基本流程是什么？", "多人协作时怎么解决代码冲突？"],
+  "1599714081352347650": ["Elasticsearch 的索引是怎么组织的？", "用查询接口怎么做全文检索？"],
+  "1623874467156619265": ["在线教育平台为什么要拆分业务服务？", "分布式服务之间怎么调用？"],
+  "1634784102478721025": ["Spring 的控制反转（IOC）是什么意思？", "Spring MVC 是怎么处理请求的？"],
+  "1653295704915972097": ["Linux 里怎么管理文件和进程？", "常用开发环境命令有哪些？"],
+  "1473766052782456834": ["Java 里类和对象是什么关系？", "封装和构造方法该怎么写？"],
+  "1473766052836982786": ["Java 中接口和抽象类有什么区别？", "多态在代码里怎么用？"],
+  "1473766052883120130": ["ArrayList 和 LinkedList 有什么区别？", "Java 里怎么做文件读写？"],
+  "1473766052925063170": ["单例模式怎么写，要注意什么？", "模板方法模式适合什么场景？"],
+  "1473766052967006210": ["数组和链表各自适合什么场景？", "怎么根据业务选择合适的数据结构？"],
+  "1473767670588416001": ["JDBC 连接数据库的基本步骤是什么？", "怎么防止 SQL 注入？"],
+  "1473767670710050817": ["ECharts 图表怎么在页面里接入？", "日期组件该怎么用？"],
+  "1473767670965903362": ["物业管理需求怎么转成接口和数据模型？", "后台项目里怎么处理业务校验？"],
+  "1473767671007846402": ["Spring Security 怎么做身份认证？", "怎么给用户配置不同的访问权限？"],
+  "1473767671158841346": ["服务注册与发现是怎么工作的？", "微服务之间怎么互相调用？"],
+  "1486876139040800770": ["RabbitMQ 的队列怎么传递消息？", "怎么用消息队列做应用解耦？"],
+  "1486879150530101250": ["怎么构建一个 Docker 镜像？", "容器和镜像有什么区别？"],
+  "1507211985778499586": ["这道作业题的思路该怎么拆解？", "复习时怎么独立分析编程问题？"],
+  "1516829606630928386": ["CSS 盒模型是怎么计算的？", "常见页面布局有哪些实现方式？"],
+  "1528585827788623874": ["Servlet 怎么处理请求和响应？", "JSP 页面和 Servlet 是怎么配合的？"]
+};
+
+/** 未收录课程：沿用学习首页「问助教」的同一口径生成问题 */
+function courseTitleQuestion(title: string): string {
+  return `请用一个具体的例子讲讲「${title.trim()}」的核心知识点。`;
+}
+
+/** 我的课程 → 最多 3 条知识点问题；无课程时回退通用问题（纯函数） */
+function buildStarters(courses: MbzEduCourseItem[]): string[] {
+  const result: string[] = [];
+  const add = (question: string) => {
+    const value = question.trim();
+    if (value && !result.includes(value)) result.push(value);
+  };
+  for (const course of courses) {
+    for (const question of COURSE_STARTERS[course.id] ?? []) add(question);
+    if (result.length >= 3) break;
+  }
+  if (result.length < 3) {
+    for (const course of courses) {
+      if (course.title?.trim()) add(courseTitleQuestion(course.title));
+      if (result.length >= 3) break;
+    }
+  }
+  return result.length > 0 ? result.slice(0, 3) : [...FALLBACK_STARTERS];
+}
+
+const starters = ref<string[]>([...FALLBACK_STARTERS]);
 const store = useTeachingStore();
 const session = useSessionStore();
+const portal = usePortalStore();
 const historyOpen = ref(false);
 const box = ref<HTMLElement>();
 const chat = ref<InstanceType<typeof ChatWindow>>();
+let startersRevision = 0;
+
+/** 拉取我的课程生成常用问题；读取失败保留通用问题，不打断答疑 */
+async function loadStarters(): Promise<void> {
+  if (!portal.token) return;
+  const current = ++startersRevision;
+  try {
+    const page = await fetchMyCourseList(1, COURSE_PAGE_SIZE, portal.token);
+    if (current === startersRevision) starters.value = buildStarters(page.items);
+  } catch {
+    // 课程列表不可用时保持通用问题
+  }
+}
+watch([() => portal.account, () => portal.token], () => {
+  starters.value = [...FALLBACK_STARTERS];
+  void loadStarters();
+});
 /** 历史列表标题：首条提问；为空时给占位文案 */
 function conversationTitle(item: TeachingConversationSummary): string {
   const question = item.firstQuestion?.trim() ?? "";
@@ -124,7 +221,10 @@ async function scrollEnd() {
 }
 watch([() => store.messages.length, () => store.loading], scrollEnd);
 onBeforeUnmount(store.cancelHistory);
-onMounted(scrollEnd);
+onMounted(() => {
+  scrollEnd();
+  void loadStarters();
+});
 </script>
 <style scoped>
 .section-heading { flex-wrap: wrap; gap: 12px; }
