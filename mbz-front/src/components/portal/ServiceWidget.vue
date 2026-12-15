@@ -21,10 +21,23 @@
           </div>
         </template>
         <template #after-message="{ message }">
-          <div v-if="recommendations[message.id]?.length" class="options">
-            <details v-for="course in recommendations[message.id]" :key="course.courseId">
-              <summary>{{ course.courseName }}</summary>
-              <p v-if="course.durationMinutes" class="course-duration">{{ durationText(course.durationMinutes) }}</p>
+          <div v-if="menus[message.id]?.choices.length" class="directions" role="group"
+            :aria-label="menus[message.id].category ? '选择学习方向' : '选择课程分类'">
+            <button v-for="label in menus[message.id].choices" :key="label" :disabled="sending"
+              @click="send(label)">{{ label }}<Right /></button>
+          </div>
+          <div v-if="menus[message.id]?.courses.length" class="options">
+            <details v-for="course in menus[message.id].courses" :key="course.courseId">
+              <summary>
+                <img v-if="course.coverUrl?.startsWith('https://gjblog.oss-cn-shenzhen.aliyuncs.com/') && !brokenCovers[course.courseId]"
+                  :src="course.coverUrl" alt="" loading="lazy" referrerpolicy="no-referrer"
+                  @error="brokenCovers[course.courseId] = true" />
+                <CourseArt v-else :title="course.courseName" />
+                <span>{{ course.courseName }}
+                  <small v-if="course.durationMinutes">{{ durationText(course.durationMinutes) }}</small>
+                </span>
+                <ArrowDown />
+              </summary>
               <p v-if="course.intro">{{ maskContact(course.intro) }}</p>
               <div class="course-actions">
                 <button class="text-link" :disabled="sending" @click="send('请介绍一下《' + course.courseName + '》')">了解课程 <Right /></button>
@@ -32,15 +45,17 @@
               </div>
             </details>
           </div>
+          <div v-if="menus[message.id]?.category" class="change-direction">
+            <button v-if="menus[message.id].courses.length" class="text-link" :disabled="sending"
+              @click="send(menus[message.id].category)">换个方向</button>
+            <button class="text-link" :disabled="sending" @click="send('换个分类')">换个分类</button>
+          </div>
         </template>
         <template #status>
           <p v-if="sending" class="service-panel__note" role="status">正在回复…</p>
           <p v-else-if="failedText" class="service-panel__note service-panel__note--error" role="alert">
             消息未发送成功 <button class="service-panel__link text-link" @click="retry">重试</button>
           </p>
-          <div v-else-if="suggestions.length" class="directions">
-            <button v-for="direction in suggestions" :key="direction" @click="send(direction)">{{ direction }}</button>
-          </div>
         </template>
       </ChatWindow>
       <div v-if="captured" class="booked" role="status"><CircleCheck /> 已登记联系方式</div>
@@ -57,7 +72,8 @@
           </optgroup>
         </select>
         <input v-model.trim="phone" aria-label="联系电话" type="tel" inputmode="tel" placeholder="本人手机号" maxlength="11" />
-        <label><input v-model="agreed" type="checkbox" /> 同意课程老师通过此号码联系我</label>
+        <input v-model.trim="wechat" aria-label="微信号" type="text" inputmode="text" placeholder="微信号（选填，不填则同手机号）" maxlength="64" />
+        <label><input v-model="agreed" type="checkbox" /> 同意课程老师通过手机号或微信号联系我</label>
         <button type="submit" class="action action--small" :disabled="!canBook">确认预约</button>
       </form>
       <button v-else class="appointment" :disabled="sending" @click="reserve()"><Phone />预约老师联系</button>
@@ -74,16 +90,17 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ArrowDown, CircleCheck, Close, Minus, Phone, Right, Service } from "@element-plus/icons-vue";
 import ChatWindow from "@/components/ChatWindow.vue";
+import CourseArt from "@/components/courses/CourseArt.vue";
 import { closeConsultPanel, consultPanelOpen as open, consultationTopic, toggleConsultPanel } from "./consultPanel";
 import { newConversationId, newMessageId, sendSalesMessage } from "./salesConsult";
 import { courses as options, categories, durationText } from "@/views/portal/data";
 import { maskContact } from "@/utils/privacy";
 import type { ChatMessage, SalesCourse } from "@/types";
 
-const starterQuestions = ["零基础能学吗", "我想学后端，怎么选课", "报名流程是怎样的"];
+const starterQuestions = ["零基础能学吗", "帮我推荐课程", "报名流程是怎样的"];
 const messages = ref<ChatMessage[]>([]);
-const recommendations = ref<Record<string, SalesCourse[]>>({});
-const suggestions = ref<string[]>([]);
+const menus = ref<Record<string, { choices: string[]; category: string; courses: SalesCourse[] }>>({});
+const brokenCovers = ref<Record<string, boolean>>({});
 const sending = ref(false);
 const failedText = ref("");
 const panelRef = ref<HTMLElement>();
@@ -93,6 +110,7 @@ const interest = ref("");
 const activeCourse = ref("");
 const directions = [...new Set([...categories, ...options.map(item => item.direction)])].filter(Boolean);
 const phone = ref("");
+const wechat = ref("");
 const agreed = ref(false);
 const reserving = ref(false);
 const captured = ref(false);
@@ -101,7 +119,7 @@ let conversationId = "";
 
 function cancel() {
   reserving.value = agreed.value = false;
-  phone.value = interest.value = "";
+  phone.value = wechat.value = interest.value = "";
 }
 function reserve(courseName?: string) {
   interest.value = courseName ?? activeCourse.value;
@@ -114,7 +132,8 @@ function book() {
   // 后端从独立的意向句抽取方向，课程原名通过备注传递，避免只登记到手机号。
   const goal = course ? "我想学" + course.category + "。" : "";
   const note = interest.value ? "备注：意向课程《" + interest.value + "》。" : "";
-  void send(goal + note + "我同意老师联系我，电话：" + phone.value + "。");
+  const wechatText = wechat.value ? "微信号：" + wechat.value + "。" : "";
+  void send(goal + note + "我同意老师联系我，电话：" + phone.value + "。" + wechatText);
   cancel();
 }
 function minimize() {
@@ -124,8 +143,7 @@ function minimize() {
 function startNew() {
   conversationId = "";
   messages.value = [];
-  recommendations.value = {};
-  suggestions.value = [];
+  menus.value = {};
   activeCourse.value = failedText.value = consultationTopic.value = "";
   sending.value = captured.value = false;
   chat.value?.resetDraft();
@@ -156,18 +174,28 @@ async function request(content: string) {
   conversationId ||= newConversationId();
   const current = conversationId;
   failedText.value = "";
-  suggestions.value = [];
   sending.value = true;
   try {
     const reply = await sendSalesMessage({ conversationId: current, message: content, context: {} });
     // 旧请求只属于发出它的窗口，结束或新开会话后不再接受结果。
     if (current !== conversationId) return;
     const id = newMessageId();
-    const text = reply?.reply?.trim() || "这次没收到回复，换个说法再问一次。";
-    messages.value.push({ id, role: "assistant", content: maskContact(text) });
-    if (reply?.courses?.length) recommendations.value[id] = reply.courses;
-    else suggestions.value = directions
-      .filter(label => text.includes(label) && !content.includes(label));
+    const text = maskContact(reply?.reply?.trim() || "这次没收到回复，换个说法再问一次。");
+    const courses = reply?.courses ?? [];
+    const category = reply?.subject?.subjectName ?? "";
+    const [prompt, ...lines] = text.split("\n");
+    const guide = reply?.intent === "direction_guide" || reply?.intent === "course_intro";
+    // 仅将分类回复的完整列表转成按钮，保留旧版客服的纯文本回复。
+    const list = guide && !courses.length && lines.length && lines.every(line => /^- \S.{0,59}$/.test(line));
+    const choices = list ? lines.map(line => line.slice(2))
+      : guide && !courses.length ? directions.filter(label =>
+          text.includes(label) && !content.includes(label) && (!text.includes("课程目录") || categories.includes(label)))
+        : [];
+    messages.value.push({ id, role: "assistant", content: list ? prompt : text });
+    if (choices.length || courses.length) {
+      menus.value[id] = { choices, category: category.startsWith("未列名") ? "" : category, courses };
+      activeCourse.value = courses.length === 1 ? courses[0].courseName : "";
+    }
     if (reply?.leadCaptured) {
       captured.value = true;
       cancel();
@@ -183,7 +211,14 @@ let pinned = true;
 let observer: ResizeObserver | undefined;
 function scrollEnd() {
   const el = body();
-  if (el) el.scrollTop = el.scrollHeight;
+  if (el) {
+    el.scrollTop = el.scrollHeight;
+    // 长推荐先露出顾问的说明和第一门课，不直接跳到列表末尾。
+    const last = el.querySelector(".chat-window__item--assistant:last-child");
+    if (last && last.clientHeight > el.clientHeight) {
+      el.scrollTop += last.getBoundingClientRect().top - el.getBoundingClientRect().top - 8;
+    }
+  }
   pinned = true;
 }
 function onScroll() {
@@ -242,13 +277,27 @@ onBeforeUnmount(() => {
 .service-panel__note { color: var(--ink-3); font-size: 13px; }
 .service-panel__note--error { color: var(--red-ink); }
 .options details { font-size: 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; margin-top: 8px; overflow-wrap: anywhere; }
-.options summary { font-weight: 600; cursor: pointer; }
+.options summary { display: flex; gap: 10px; align-items: center; cursor: pointer; font-weight: 600; }
+.options summary::-webkit-details-marker { display: none; }
+.options summary > img, .options summary > .course-art {
+  flex: 0 0 74px; width: 74px; height: 42px; border-radius: 6px; object-fit: cover;
+}
+.options summary > span { flex: 1; min-width: 0; line-height: 1.4; }
+.options summary small { display: block; color: var(--ink-3); font-weight: 400; margin-top: 2px; }
+.options summary svg { width: 14px; color: var(--ink-3); }
+.options details[open] { border-color: var(--brand); }
+.options details[open] summary svg { transform: rotate(180deg); }
 .options .course-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; margin-top: 10px; }
-.options .course-duration { color: var(--ink-3); }
-.options button:disabled { opacity: .6; }
+.service-panel button:disabled { opacity: .6; }
 .options p { font-size: 13px; color: var(--ink-2); margin: 7px 0; }
-.directions { display: flex; flex-wrap: wrap; gap: 5px; }
-.directions button { font-size: 13px; color: var(--brand); padding: 5px 9px; border-radius: 9px; border: 1px solid var(--border); }
+.directions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(148px, 100%), 1fr)); gap: 7px; margin-top: 9px; }
+.directions button {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px; text-align: left;
+  font-size: 13px; font-weight: 600; color: var(--brand-dark); background: #f4fbfa;
+  padding: 10px 11px; border-radius: 10px; border: 1px solid #d3eee8; overflow-wrap: anywhere;
+}
+.directions svg { flex: 0 0 14px; width: 14px; }
+.change-direction { display: flex; gap: 16px; margin: 8px 0 0 3px; font-size: 13px; }
 .appointment, .booked { color: var(--ink-2); font-size: 13px; padding: 12px; display: flex; align-items: center; justify-content: center; gap: 6px; }
 .reservation { display: grid; grid-template-columns: minmax(0,1fr); gap: 9px; padding: 8px 18px 16px; font-size: 14px; overflow: auto; }
 .reservation input, .reservation select { min-width: 0; padding: 6px; border: 1px solid var(--border); border-radius: 8px; accent-color: var(--brand); }

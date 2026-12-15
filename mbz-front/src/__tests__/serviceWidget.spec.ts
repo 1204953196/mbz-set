@@ -228,6 +228,55 @@ describe("ServiceWidget（门户营销助手）", () => {
     wrapper.unmount();
   });
 
+  it("按客服返回的分类和方向选课，可改选、看详情并保留同一会话", async () => {
+    const { wrapper } = await mountWidget();
+    const subject = { subjectName: "人工智能" };
+    const menu = { ...reply("您想学哪类课程？\n- 人工智能\n- 前端开发"), intent: "direction_guide" };
+    const ai = { ...menu, subject, reply: "看看这些方向。\n- 大模型应用开发岗\n- 大模型算法开发岗\n- 大模型公共知识" };
+    const course = { courseId: "1", courseName: "第五模块: Transformer热身赛", durationMinutes: 88 };
+    const result = { ...reply("为您推荐这门。"), courses: [course], subject };
+    postMock.mockResolvedValueOnce(menu).mockResolvedValueOnce(ai).mockResolvedValueOnce(result)
+      .mockResolvedValueOnce({ ...result, reply: "介绍自注意力机制。" }).mockResolvedValueOnce(ai)
+      .mockResolvedValueOnce(menu);
+    openConsultPanel();
+    await flushPromises();
+    async function choose(label: string) {
+      const button = wrapper.findAll("button").filter(el => el.text() === label).at(-1)!;
+      await button.trigger("click");
+      await flushPromises();
+    }
+    await choose("帮我推荐课程");
+    expect(wrapper.findAll(".directions button").map(el => el.text())).toEqual(["人工智能", "前端开发"]);
+    await choose("人工智能");
+    expect(wrapper.get('[aria-label="选择学习方向"]').text()).toContain("大模型公共知识");
+    expect(wrapper.find("details").exists()).toBe(false);
+    await choose("大模型算法开发岗");
+    expect(wrapper.get("summary").text()).toContain("1 小时 28 分钟");
+    await choose("了解课程");
+    expect(wrapper.text()).toContain("介绍自注意力机制");
+    await choose("换个方向");
+    await choose("换个分类");
+    expect(postMock.mock.calls.map(([,body]) => body.message)).toEqual([
+      "帮我推荐课程", "人工智能", "大模型算法开发岗", "请介绍一下《第五模块: Transformer热身赛》", "人工智能", "换个分类"
+    ]);
+    expect(new Set(postMock.mock.calls.map(([,body]) => body.conversationId)).size).toBe(1);
+    await choose("新对话");
+    expect(wrapper.find(".directions").exists()).toBe(false);
+    expect(wrapper.find(".options").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("普通答疑中提到分类不自动生成选项", async () => {
+    const { wrapper } = await mountWidget();
+    postMock.mockResolvedValueOnce({ ...reply("人工智能相关岗位包括算法研发和应用开发。"), intent: "study_faq" });
+    openConsultPanel("AI有哪些岗位？");
+    await flushPromises();
+    await wrapper.get(".chat-window__input button").trigger("click");
+    await flushPromises();
+    expect(wrapper.find(".directions").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it("展示可选方向和全部推荐课，意向可带入预约，未确认不提交", async () => {
     const { wrapper } = await mountWidget();
     const courses = [1, 2, 3, 4].map(i => ({ courseId: String(i), courseName: "课程" + i, intro: "介绍" + i }));
@@ -303,6 +352,23 @@ describe("ServiceWidget（门户营销助手）", () => {
     await flushPromises();
     expect(wrapper.find(".booked").exists()).toBe(false);
     expect(wrapper.get(".appointment").attributes("disabled")).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it("预约表单可填写微信号，选填时随登记消息发送", async () => {
+    const { wrapper } = await mountWidget();
+    postMock.mockResolvedValue(reply("已登记"));
+    openConsultPanel();
+    await flushPromises();
+    await wrapper.get(".appointment").trigger("click");
+    await wrapper.get('input[type="tel"]').setValue("13800000000");
+    await wrapper.get('input[aria-label="微信号"]').setValue("wxid_abc01");
+    await wrapper.get('input[type="checkbox"]').setValue(true);
+    await wrapper.get(".reservation").trigger("submit");
+    await flushPromises();
+    expect(postMock.mock.calls[0][1].message).toBe(
+      "我同意老师联系我，电话：13800000000。微信号：wxid_abc01。",
+    );
     wrapper.unmount();
   });
 
