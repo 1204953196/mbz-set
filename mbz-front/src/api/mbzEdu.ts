@@ -183,6 +183,26 @@ export const FRONT_COURSE_ALL_SCOPE = "undefined";
 /** 课程列表默认分页大小（与对方站点一致） */
 export const COURSE_PAGE_SIZE = 12;
 
+/**
+ * 课程列表筛选条件（可选）。
+ * 与对方站点 /course 页面口径一致：keyword 走列表接口的路径第三段，
+ * 分类与排序字段走请求体；不传时与既有两参数调用完全等价。
+ */
+export interface CourseListFilter {
+  /** 关键词搜索（不过滤时路径段固定为 "undefined"） */
+  keyword?: string;
+  /** 一级分类 ID（对方字段名 subjectParentId） */
+  subjectParentId?: string;
+  /** 二级分类 ID（对方字段名 subjectId） */
+  subjectId?: string;
+  /** 销量降序标记，对方约定值 "1" */
+  buyCountSort?: string;
+  /** 最新（创建时间）降序标记，对方约定值 "1" */
+  gmtCreateSort?: string;
+  /** 价格降序标记，对方约定值 "1" */
+  priceSort?: string;
+}
+
 /** 课程条目：只保留展示需要的字段，原始响应体不落本地 */
 export interface MbzEduCourseItem {
   /** 课程 ID，外部透传字符串（D-14，禁止当 number 用） */
@@ -423,17 +443,35 @@ function normalizePaging(page: number, size: number): { page: number; size: numb
   return { page: safePage, size: safeSize };
 }
 
-/** 所有课程（公开列表，无需登录凭证） */
-export async function fetchFrontCourseList(page = 1, size = COURSE_PAGE_SIZE): Promise<MbzEduCoursePage> {
+/**
+ * 所有课程（公开列表，无需登录凭证）。
+ * filter 为空或不传时，路径段与请求体跟原来完全一致；有筛选时按对方站点口径传参。
+ */
+export async function fetchFrontCourseList(
+  page = 1,
+  size = COURSE_PAGE_SIZE,
+  filter?: CourseListFilter
+): Promise<MbzEduCoursePage> {
   const paging = normalizePaging(page, size);
+  const keyword = typeof filter?.keyword === "string" ? filter.keyword.trim() : "";
+  const scope = keyword.length > 0 ? encodeURIComponent(keyword) : FRONT_COURSE_ALL_SCOPE;
+  const body: Record<string, string> = {};
+  if (filter) {
+    for (const key of ["subjectParentId", "subjectId", "buyCountSort", "gmtCreateSort", "priceSort"] as const) {
+      const value = filter[key];
+      if (typeof value === "string" && value.length > 0) {
+        body[key] = value;
+      }
+    }
+  }
   const response = await client.post<unknown>(
     "/eduservice/coursefront/getFrontCourseList/" +
       paging.page +
       "/" +
       paging.size +
       "/" +
-      FRONT_COURSE_ALL_SCOPE,
-    {}
+      scope,
+    body
   );
   return readCoursePage(response.data);
 }
@@ -454,4 +492,71 @@ export async function fetchMyCourseList(
     { headers: { token } }
   );
   return readCoursePage(response.data);
+}
+
+/* ====================================================================
+ * 课程分类（对方 /course 页面「课程类别」两级筛选的数据源）
+ * --------------------------------------------------------------------
+ * GET {base}/eduservice/subject/getAllSubject
+ *   -> { success, code, message, data: { list: [{ id, title, children }] } }
+ * 只取展示所需的 id / title；解析走纯函数，接口失败返回空数组（尽力而为，
+ * 不阻断课程列表本身渲染）。
+ * ==================================================================== */
+
+/** 二级分类（课程方向） */
+export interface MbzEduSubjectChild {
+  id: string;
+  title: string;
+}
+
+/** 一级分类（含二级子项），ID 一律字符串 */
+export interface MbzEduSubject extends MbzEduSubjectChild {
+  children: MbzEduSubjectChild[];
+}
+
+function readSubjectNode(raw: unknown): MbzEduSubjectChild | null {
+  if (!isRecord(raw)) {
+    return null;
+  }
+  const id = readExternalId(raw.id);
+  const title = readString(raw.title).trim();
+  return id.length > 0 && title.length > 0 ? { id, title } : null;
+}
+
+/** 归一化课程分类树（纯函数）；响应异常或结构不符时返回空数组 */
+export function readSubjectList(body: unknown): MbzEduSubject[] {
+  if (!isRecord(body) || readCode(body) !== MBZ_EDU_SUCCESS_CODE) {
+    return [];
+  }
+  const data = isRecord(body.data) ? body.data : null;
+  const rawList = data !== null && Array.isArray(data.list) ? data.list : [];
+  const result: MbzEduSubject[] = [];
+  for (const raw of rawList) {
+    if (!isRecord(raw)) {
+      continue;
+    }
+    const node = readSubjectNode(raw);
+    if (node === null) {
+      continue;
+    }
+    const rawChildren = Array.isArray(raw.children) ? raw.children : [];
+    result.push({
+      ...node,
+      children: rawChildren
+        .map(readSubjectNode)
+        .filter((child): child is MbzEduSubjectChild => child !== null)
+    });
+  }
+  return result;
+}
+
+/** 拉取课程分类树；失败时返回空数组，页面据此隐藏分类筛选而不影响课程展示 */
+export async function fetchAllSubjects(): Promise<MbzEduSubject[]> {
+  try {
+    const response = await client.get<unknown>("/eduservice/subject/getAllSubject");
+    return readSubjectList(response.data);
+  } catch {
+    console.warn("[mbz-edu] 获取课程分类失败，分类筛选项暂不可用");
+    return [];
+  }
 }

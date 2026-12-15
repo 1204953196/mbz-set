@@ -20,9 +20,11 @@ import {
   resolveLocalCourseCover,
   readCourseItem,
   readCoursePage,
+  readSubjectList,
   stripHtmlToText,
   toDurationMinutes,
-  type MbzEduCourseItem
+  type MbzEduCourseItem,
+  type MbzEduSubject
 } from "@/api/mbzEdu";
 
 /**
@@ -39,13 +41,15 @@ vi.mock("@/api/mbzEdu", async (importOriginal) => {
   return {
     ...actual,
     fetchFrontCourseList: vi.fn(),
-    fetchMyCourseList: vi.fn()
+    fetchMyCourseList: vi.fn(),
+    fetchAllSubjects: vi.fn()
   };
 });
 
-const { fetchFrontCourseList, fetchMyCourseList } = await import("@/api/mbzEdu");
+const { fetchFrontCourseList, fetchMyCourseList, fetchAllSubjects } = await import("@/api/mbzEdu");
 const frontMock = vi.mocked(fetchFrontCourseList);
 const mineMock = vi.mocked(fetchMyCourseList);
+const subjectsMock = vi.mocked(fetchAllSubjects);
 
 const sampleCourse: MbzEduCourseItem = {
   id: "1947866074820304898",
@@ -72,6 +76,8 @@ beforeEach(() => {
   resetConsultPanel();
   frontMock.mockReset();
   mineMock.mockReset();
+  subjectsMock.mockReset();
+  subjectsMock.mockResolvedValue([]);
 });
 
 describe("readCoursePage", () => {
@@ -439,6 +445,142 @@ describe("CourseListPanel", () => {
 
     expect(wrapper.text()).toContain("还没有已购课程");
     expect(wrapper.find(".course-panel__link").attributes("href")).toBe("/courses");
+  });
+});
+
+describe("readSubjectList", () => {
+  it("成功响应归一化两级分类，外部 ID 保持字符串", () => {
+    const list = readSubjectList({
+      success: true,
+      code: 20000,
+      message: "成功",
+      data: {
+        list: [
+          {
+            id: "1934275035996008450",
+            title: "人工智能",
+            children: [
+              { id: "2114657205011783682", title: "大模型算法开发岗" },
+              { id: "bad", title: "" }
+            ]
+          },
+          { id: "1934275036142809090", title: "前端开发" }
+        ]
+      }
+    });
+    expect(list).toHaveLength(2);
+    expect(list[0]).toMatchObject({ id: "1934275035996008450", title: "人工智能" });
+    expect(list[0].children).toEqual([{ id: "2114657205011783682", title: "大模型算法开发岗" }]);
+    expect(list[1].children).toEqual([]);
+  });
+
+  it("非成功码或结构异常返回空数组，不抛错", () => {
+    expect(readSubjectList({ success: false, code: 500, message: "失败", data: {} })).toEqual([]);
+    expect(readSubjectList("boom")).toEqual([]);
+  });
+});
+
+describe("所有课程的筛选、搜索与排序", () => {
+  const subjectTree: MbzEduSubject[] = [
+    {
+      id: "p1",
+      title: "人工智能",
+      children: [
+        { id: "s1", title: "大模型算法开发岗" },
+        { id: "s2", title: "大模型应用开发岗" }
+      ]
+    },
+    { id: "p2", title: "前端开发", children: [{ id: "s3", title: "Vue" }] }
+  ];
+
+  beforeEach(() => {
+    subjectsMock.mockResolvedValue(subjectTree);
+    frontMock.mockResolvedValue(pageOf([sampleCourse], 38));
+  });
+
+  it("渲染两级分类与排序入口，点击大类按 subjectParentId 重新查询", async () => {
+    const { wrapper } = await mountPanel("all");
+    await flushPromises();
+
+    const labels = wrapper.findAll(".course-filter__pill").map(pill => pill.text());
+    expect(labels).toEqual(expect.arrayContaining(["全部", "人工智能", "前端开发", "销量", "最新", "价格"]));
+    expect(frontMock).toHaveBeenLastCalledWith(1, COURSE_PAGE_SIZE);
+
+    await wrapper.findAll(".course-filter__pill").find(pill => pill.text() === "人工智能")!.trigger("click");
+    await flushPromises();
+
+    expect(frontMock).toHaveBeenLastCalledWith(1, COURSE_PAGE_SIZE, { subjectParentId: "p1" });
+    expect(wrapper.text()).toContain("大模型算法开发岗");
+    expect(wrapper.text()).toContain("已按 人工智能 筛选");
+  });
+
+  it("选中二级方向后携带 subjectId，清除筛选恢复原两参数调用", async () => {
+    const { wrapper } = await mountPanel("all");
+    await flushPromises();
+
+    await wrapper.findAll(".course-filter__pill").find(pill => pill.text() === "前端开发")!.trigger("click");
+    await flushPromises();
+    await wrapper.findAll(".course-filter__row--sub .course-filter__pill")
+      .find(pill => pill.text() === "Vue")!.trigger("click");
+    await flushPromises();
+
+    expect(frontMock).toHaveBeenLastCalledWith(1, COURSE_PAGE_SIZE, {
+      subjectParentId: "p2",
+      subjectId: "s3"
+    });
+
+    await wrapper.find(".course-panel__active button").trigger("click");
+    await flushPromises();
+    expect(frontMock).toHaveBeenLastCalledWith(1, COURSE_PAGE_SIZE);
+    expect(wrapper.find(".course-panel__active").exists()).toBe(false);
+  });
+
+  it("排序为单选且再点取消；关键词输入草稿不请求，提交后才按 keyword 查询", async () => {
+    const { wrapper } = await mountPanel("all");
+    await flushPromises();
+
+    const price = wrapper.findAll(".course-filter__pill").find(pill => pill.text().includes("价格"))!;
+    await price.trigger("click");
+    await flushPromises();
+    expect(frontMock).toHaveBeenLastCalledWith(1, COURSE_PAGE_SIZE, { priceSort: "1" });
+
+    await price.trigger("click");
+    await flushPromises();
+    expect(frontMock).toHaveBeenLastCalledWith(1, COURSE_PAGE_SIZE);
+
+    const keywordInput = wrapper.find(".course-search input");
+    await keywordInput.setValue("Transformer");
+    expect(frontMock).toHaveBeenCalledTimes(3);
+    await wrapper.find(".course-search").trigger("submit");
+    await flushPromises();
+    expect(frontMock).toHaveBeenLastCalledWith(1, COURSE_PAGE_SIZE, { keyword: "Transformer" });
+    expect(wrapper.text()).toContain("关键词“Transformer”");
+  });
+
+  it("筛选后无结果时提示调整条件；分类接口失败仍保留排序入口", async () => {
+    frontMock.mockResolvedValue(pageOf([], 0));
+    const { wrapper } = await mountPanel("all");
+    await flushPromises();
+    expect(wrapper.text()).toContain("暂无课程");
+
+    await wrapper.findAll(".course-filter__pill").find(pill => pill.text().includes("销量"))!.trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).toContain("没有符合条件的课程，试试调整筛选条件");
+    wrapper.unmount();
+
+    subjectsMock.mockResolvedValue([]);
+    const fallback = await mountPanel("all");
+    await flushPromises();
+    expect(fallback.wrapper.text()).not.toContain("课程类别");
+    expect(fallback.wrapper.text()).toContain("排序");
+  });
+
+  it("我的课程不显示筛选工具栏", async () => {
+    mineMock.mockResolvedValue(pageOf([sampleCourse]));
+    const { wrapper } = await mountPanel("mine");
+    await flushPromises();
+    expect(wrapper.find(".course-search").exists()).toBe(false);
+    expect(wrapper.find(".course-filter").exists()).toBe(false);
   });
 });
 

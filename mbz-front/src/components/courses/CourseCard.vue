@@ -1,16 +1,23 @@
 <template>
   <article class="course-card sheet">
-    <CourseArt v-if="scope && (hasIllustration || !coverSrc || coverFailed)" :title="displayTitle" />
-    <div v-else class="course-card__cover">
-      <img v-if="coverSrc && !coverFailed" :src="coverSrc" :alt="course.title"
-        loading="lazy" @error="coverFailed = true" />
-      <span v-else class="course-card__cover-fallback">{{ course.title.slice(0,1) }}</span>
+    <div class="course-card__media">
+      <CourseArt v-if="scope && (hasIllustration || !coverSrc || coverFailed)" :title="displayTitle" />
+      <div v-else class="course-card__cover">
+        <img v-if="coverSrc && !coverFailed" :src="coverSrc" :alt="course.title"
+          loading="lazy" @error="coverFailed = true" />
+        <span v-else class="course-card__cover-fallback">{{ course.title.slice(0,1) }}</span>
+      </div>
+      <span v-if="scope && category" class="course-card__badge">{{ category }}</span>
     </div>
     <div class="body">
       <h3 class="course-card__title">{{ displayTitle }}</h3>
       <div class="meta-line">
-        <span v-if="course.lessonNum > 0" class="course-card__meta-item">{{ course.lessonNum }} 节</span>
-        <span v-if="minutes > 0" class="course-card__meta-item">{{ minutes < 1 ? '不到 1 分钟' : durationText(Math.round(minutes)) }}</span>
+        <span v-if="course.lessonNum > 0" class="course-card__meta-item">
+          <el-icon aria-hidden="true"><Tickets /></el-icon>{{ course.lessonNum }} 节
+        </span>
+        <span v-if="minutes > 0" class="course-card__meta-item">
+          <el-icon aria-hidden="true"><Timer /></el-icon>{{ minutes < 1 ? '不到 1 分钟' : durationText(Math.round(minutes)) }}
+        </span>
       </div>
       <p v-if="summary" class="course-card__summary">{{ summary }}</p>
       <div v-if="scope" class="actions">
@@ -33,12 +40,12 @@
 </template>
 <script setup lang="ts">
 import { computed, ref, inject } from "vue";
-import { ElDialog } from "element-plus";
+import { ElDialog, ElIcon } from "element-plus";
 import { RouterLink, routerKey } from "vue-router";
-import { ArrowRight } from "@element-plus/icons-vue";
+import { ArrowRight, Tickets, Timer } from "@element-plus/icons-vue";
 import { resolveLocalCourseCover, stripHtmlToText, toDurationMinutes } from "@/api/mbzEdu";
 import { openConsultPanel } from "@/components/portal/consultPanel";
-import { courseTitle, durationText, courses } from "@/views/portal/data";
+import { courseTitle, durationText, courses, publicCourse } from "@/views/portal/data";
 import { useTeachingStore } from "@/stores/teaching";
 import type { CourseCardProps } from "@/types/course";
 import CourseArt from "./CourseArt.vue";
@@ -54,6 +61,12 @@ const details = ref(false);
 const displayTitle = computed(() => props.scope ? courseTitle(props.course) : props.course.title);
 const summary = computed(() => stripHtmlToText(props.course.description));
 const minutes = computed(() => toDurationMinutes(props.course.duration));
+/** 本地目录补充的分类标签；未命中或归为「其他」时不显示，避免空徽标 */
+const category = computed(() => {
+  if (!props.scope) return "";
+  const value = publicCourse(props.course).category;
+  return value && value !== "其他" ? value : "";
+});
 
 async function consult() {
   details.value = false;
@@ -66,8 +79,28 @@ function ask() {
 }
 </script>
 <style scoped>
-.course-card { display: flex; flex-direction: column; overflow: hidden; }
+.course-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: transform var(--duration-base) ease, box-shadow var(--duration-base) ease;
+}
+.course-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-float); }
+.course-card__media { position: relative; }
 .course-art { border-radius: 0; }
+.course-card__badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  max-width: calc(100% - 20px);
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: #ffffffed;
+  color: var(--brand-dark);
+  font-size: 12px;
+  line-height: 1.4;
+  box-shadow: var(--shadow-card);
+}
 .course-card__cover { display: grid; place-items: center; aspect-ratio: 2; background: var(--tint); }
 .course-card__cover img { width: 100%; height: 100%; object-fit: cover; }
 .course-card__cover-fallback { font-size: 28px; }
