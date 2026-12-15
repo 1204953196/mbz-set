@@ -103,7 +103,8 @@ jobs:
               docker image prune -f >/dev/null 2>&1 || true
             }
 
-            # 只重建「相比上一版有改动」的服务；首版或 diff 失败时全量构建。
+            # 只重建「相比上一版有改动」的服务；未改动的服务把上一版镜像直接打上新 tag
+            # （docker tag 只改元数据，不复制层，秒级），否则 compose up 找不到新 tag 的镜像。
             # 前端只改一个目录时，后端 11G 镜像不再跟着重下，部署从几十分钟缩到 1~3 分钟。
             build_changed() {
               export MBZ_TAG="$NEW_TAG"
@@ -119,6 +120,24 @@ jobs:
               case "$changed" in *mbz-front/*) svcs="$svcs mbz-front" ;; esac
               case "$changed" in *mbz-back-front/*) svcs="$svcs mbz-back-front" ;; esac
               case "$changed" in *milvus-lite/*) svcs="$svcs milvus" ;; esac
+
+              # 未重建的服务复用上一版镜像：把 $OLD_TAG 的镜像打上 $NEW_TAG。
+              # 缺任一旧镜像时退回全量构建，避免 compose up 去 ghcr.io 拉新 tag。
+              for svc in mbz-back mbz-front mbz-back-front mbz-milvus; do
+                case " $svcs " in *" $svc "*) continue ;; esac
+                old_img="$REPO/$svc:$OLD_TAG"
+                new_img="$REPO/$svc:$NEW_TAG"
+                if ! docker image inspect "$old_img" >/dev/null 2>&1; then
+                  echo "缺少上一版镜像 $old_img，改为全量构建"
+                  docker compose build
+                  return
+                fi
+                if [ "$OLD_TAG" != "$NEW_TAG" ]; then
+                  echo "复用镜像: $old_img -> $new_img"
+                  docker tag "$old_img" "$new_img"
+                fi
+              done
+
               if [ -z "$svcs" ]; then
                 echo "仅根级配置/文档改动，跳过镜像构建"
               else
