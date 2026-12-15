@@ -29,7 +29,7 @@ export function useMediaQuery(query: string): Ref<boolean> {
   return matches
 }
 
-/** 是否处于移动端宽度（≤ 768px）。 */
+/** 是否处于移动端宽度（≤ 900px，与管理端侧栏的收起断点一致）。 */
 export function useIsMobile(): Ref<boolean> {
-  return useMediaQuery('(max-width: 768px)')
+  return useMediaQuery('(max-width: 900px)')
 }

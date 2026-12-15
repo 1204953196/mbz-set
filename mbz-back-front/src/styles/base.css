@@ -1,5 +1,7 @@
 /* ==========================================================================
  * 基础层：字体、重置、排版默认值
+ *
+ * 与门户/学习端（mbz-front）同一套基础层：Inter 字体、浅色画布、品牌焦点环。
  * ========================================================================== */
 
 /* Inter 可变字体（仅拉丁字符集），中文回落到系统黑体。
@@ -58,8 +60,6 @@ body {
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   font-variant-numeric: tabular-nums;
-  transition: background-color var(--app-duration-slow) var(--app-ease),
-    color var(--app-duration-slow) var(--app-ease);
 }
 
 h1,
@@ -111,8 +111,16 @@ b {
   font-weight: 600;
 }
 
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
 ::selection {
-  background: color-mix(in srgb, var(--app-accent) 26%, transparent);
+  background: color-mix(in srgb, var(--app-accent) 22%, transparent);
   color: var(--app-text-strong);
 }
 
@@ -120,7 +128,7 @@ b {
 :focus-visible {
   outline: 2px solid var(--app-accent);
   outline-offset: 2px;
-  border-radius: var(--app-radius-sm);
+  border-radius: var(--app-radius-xs);
 }
 .el-button:focus-visible,
 .el-input__inner:focus-visible,
@@ -131,7 +139,7 @@ b {
 /* 细滚动条：默认几乎隐形，悬停才显形 */
 * {
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--app-border-strong) 50%, transparent)
+  scrollbar-color: color-mix(in srgb, var(--app-border-strong) 55%, transparent)
     transparent;
 }
 *::-webkit-scrollbar {
@@ -142,7 +150,7 @@ b {
   background: transparent;
 }
 *::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--app-border-strong) 50%, transparent);
+  background: color-mix(in srgb, var(--app-border-strong) 55%, transparent);
   border: 3px solid transparent;
   background-clip: content-box;
   border-radius: var(--app-radius-pill);

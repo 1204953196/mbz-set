@@ -1,9 +1,9 @@
 {
-  "name": "healthcare-front",
+  "name": "mbz-back-front",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "素.问 AI 问答系统 · 前端（咨询人员问答端）",
+  "description": "码帮智 · 教育智能体平台后台管理前端",
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc -b && vite build",

@@ -23,7 +23,7 @@
       </template>
     </el-alert>
 
-    <section v-if="loading && !store.profile" class="analytics-skeleton" aria-busy="true">
+    <section v-if="loading && (firstLoad || !store.profile)" class="analytics-skeleton" aria-busy="true">
       <el-skeleton :rows="7" animated />
     </section>
 
@@ -153,6 +153,7 @@
               >
                 <span class="trend-legend-dot" :style="{ background: item.color }" />
                 <span class="trend-legend-label">{{ item.title }}</span>
+                <span v-if="item.score !== null" class="trend-legend-score">{{ item.score }}%</span>
               </button>
             </li>
           </ul>
@@ -451,6 +452,8 @@ const trendAriaLabel = computed(() => {
 });
 
 const identityLoading = ref(false);
+// 交卷后重进时，Pinia 里可能仍是上次成绩。仅手动刷新时保留当前图表。
+const firstLoad = ref(true);
 const identityError = ref("");
 const identityExpired = ref(false);
 let chart: ReturnType<typeof init> | null = null;
@@ -531,7 +534,10 @@ async function loadBoard(): Promise<void> {
     identityError.value = reason instanceof Error ? reason.message : "学员身份读取失败";
     store.reset();
   } finally {
-    if (current === revision) identityLoading.value = false;
+    if (current === revision) {
+      identityLoading.value = false;
+      firstLoad.value = false;
+    }
   }
 }
 
@@ -598,15 +604,16 @@ const SERIES_PALETTE = [
  * 高度固定、可滚动、可点击聚焦单条曲线。
  */
 const trendLegend = computed(() => {
-  const seen = new Map<string, string>();
+  const seen = new Map<string, MasteryTrendPoint>();
   visibleTrend.value.forEach((point) => {
     if (!seen.has(point.chapterId)) {
-      seen.set(point.chapterId, point.chapterTitle);
+      seen.set(point.chapterId, point);
     }
   });
-  return Array.from(seen.entries()).map(([chapterId, title], index) => ({
+  return Array.from(seen.entries()).map(([chapterId, point], index) => ({
     chapterId,
-    title,
+    title: point.chapterTitle,
+    score: trendDates.value.size === 1 ? percent(point.accuracy) : null,
     color: SERIES_PALETTE[index % SERIES_PALETTE.length]
   }));
 });
@@ -628,7 +635,7 @@ const trendFocusable = computed(
 
 /** 数据刷新或换模块后，聚焦的那条可能已经不在图里，自动回到全部。 */
 watch(trendLegend, (list) => {
-  if (focusedSeries.value && !list.some((item) => item.chapterId === focusedSeries.value)) {
+  if (trendIsSnapshot.value || !list.some((item) => item.chapterId === focusedSeries.value)) {
     focusedSeries.value = "";
   }
 });
@@ -678,6 +685,16 @@ function chartOption(points: MasteryTrendPoint[]) {
     : "";
   const visible = focused ? all.filter((item) => item.chapterId === focused) : all;
   const single = visible.length === 1;
+  // 同日同分的点围绕日期刻度横向排开，保留各自的颜色和真实纵坐标。
+  const groups = new Map<number, string[]>();
+  if (dates.length === 1 && !single) {
+    for (const point of points) {
+      const score = percent(point.accuracy);
+      const group = groups.get(score) ?? [];
+      group.push(point.chapterId);
+      groups.set(score, group);
+    }
+  }
   // 线多了要细、要去掉面积，否则互相盖住；聚焦时反过来，把这一条加粗加重。
   const crowded = all.length > 6 && !single;
   const series = visible.map(({ chapterId, title, index }, position) => ({
@@ -694,7 +711,7 @@ function chartOption(points: MasteryTrendPoint[]) {
       // 单日要看每个点的数值；聚焦时只有一个知识点，标出每个点更好读。
       show: dates.length === 1 || single,
       // 单日所有点落在同一根竖线上，标签放上方会上下挤在一起；
-      // 改放右侧，各点按正确率错开，永远不重叠。
+      // 改放右侧，同分时只让最右侧的点显示数值。
       position: dates.length === 1 ? "right" : "top",
       formatter: "{c}%",
       color: "#55555a",
@@ -706,6 +723,15 @@ function chartOption(points: MasteryTrendPoint[]) {
       );
       if (!point) return null;
       const value = percent(point.accuracy);
+      const group = groups.get(value);
+      if (group && group.length > 1) {
+        const slot = group.indexOf(chapterId);
+        return {
+          value,
+          symbolOffset: [(slot - (group.length - 1) / 2) * 14, 0],
+          label: { show: slot === group.length - 1 }
+        };
+      }
       // 首尾点贴着画布边，标签默认居中会被裁掉半个数字。
       // 首点朝右上方摆；末点放到点的右侧空白里，避免压在下降的折线上。
       if (dates.length > 1 && (index === 0 || index === dates.length - 1)) {

@@ -116,6 +116,21 @@ beforeEach(() => {
 });
 
 describe("学情看板", () => {
+  it("交卷后重进报告，首个请求完成前不展示上次作答的旧统计", async () => {
+    const pinia = createPinia();
+    usePortalStore(pinia).login("学员", "active");
+    await useAnalyticsStore(pinia).load(board.profile.studentId, "active");
+    vi.mocked(analyticsApi.student).mockResolvedValueOnce({
+      ...board, profile: { ...board.profile, overallAccuracy: 0.625 }
+    });
+    const wrapper = mount(AnalyticsBoardView, { global: { plugins: [pinia, ElementPlus] } });
+    expect(wrapper.find(".analytics-skeleton").exists()).toBe(true);
+    expect(wrapper.text()).not.toContain("75.0%");
+    await flushPromises();
+    expect(wrapper.text()).toContain("62.5%");
+    wrapper.unmount();
+  });
+
   it("会话失效时提供重新登录入口并保留报告回跳地址", async () => {
     vi.mocked(analyticsApi.student).mockRejectedValueOnce({ isAxiosError: true, response: { status: 401 } });
     const pinia = createPinia();
@@ -348,6 +363,49 @@ describe("学情看板", () => {
     expect(option.series).toHaveLength(8);
     expect(option.series.every((item) => item.type === "line")).toBe(true);
     expect(option.dataZoom).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it("单日同分点左右分开，图例保留分数，聚焦后只显示居中的单点", async () => {
+    const trend = [1 / 3, 0.3333, 0.5].map((accuracy, i) =>
+      point(String(i), `知识点 ${i}`, "2026-12-14", accuracy)
+    );
+    vi.mocked(analyticsApi.student).mockResolvedValue({ ...board, trend });
+    const pinia = createPinia();
+    usePortalStore(pinia).login("学员", "course-token");
+    const wrapper = mount(AnalyticsBoardView, { global: { plugins: [pinia, ElementPlus] } });
+    await flushPromises();
+
+    const legend = wrapper.findAll(".trend-legend-item");
+    expect(legend.map(item => item.get(".trend-legend-score").text())).toEqual(["33.3%", "33.3%", "50%"]);
+    expect(chartOptions.at(-1)?.series).toMatchObject([
+      { data: [{ value: 33.3, symbolOffset: [-7, 0], label: { show: false } }] },
+      { data: [{ value: 33.3, symbolOffset: [7, 0], label: { show: true } }] },
+      { data: [50] }
+    ]);
+    await legend[0].trigger("click");
+    expect(chartOptions.at(-1)?.series).toMatchObject([{ data: [33.3] }]);
+    wrapper.unmount();
+  });
+
+  it("刷新从单日 8 个知识点变为 9 个时清空旧聚焦并切换图表说明", async () => {
+    const trend = Array.from({ length: 9 }, (_, i) =>
+      point(String(i), `知识点 ${i}`, "2026-12-14", i / 10)
+    );
+    vi.mocked(analyticsApi.student)
+      .mockResolvedValueOnce({ ...board, trend: trend.slice(0, 8) })
+      .mockResolvedValueOnce({ ...board, trend });
+    const pinia = createPinia();
+    usePortalStore(pinia).login("学员", "course-token");
+    const wrapper = mount(AnalyticsBoardView, { global: { plugins: [pinia, ElementPlus] } });
+    await flushPromises();
+    await wrapper.get(".trend-legend-item").trigger("click");
+    expect(wrapper.get(".focus-bar").text()).toContain("知识点 0");
+    await wrapper.get('[aria-label="刷新学情数据"]').trigger("click");
+    await flushPromises();
+    expect(chartOptions.at(-1)?.series[0].type).toBe("bar");
+    expect(wrapper.find(".focus-bar").exists()).toBe(false);
+    expect(wrapper.get(".trend-chart").attributes("aria-label")).toBe("各知识点掌握度条形图");
     wrapper.unmount();
   });
 

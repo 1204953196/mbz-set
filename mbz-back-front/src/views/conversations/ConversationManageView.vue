@@ -261,8 +261,10 @@ onMounted(() => {
           </el-table-column>
           <el-table-column prop="messageCount" label="消息数" width="84" align="right" />
           <el-table-column prop="firstQuestion" label="首问" min-width="180" show-overflow-tooltip />
-          <el-table-column label="最后活跃" width="156">
-            <template #default="scope">{{ formatDateTime(scope.row.lastActiveAt) }}</template>
+          <el-table-column label="最后活跃" width="190">
+            <template #default="scope">
+              <span class="ui-nowrap">{{ formatDateTime(scope.row.lastActiveAt) }}</span>
+            </template>
           </el-table-column>
           <el-table-column label="操作" width="86" align="right">
             <template #default="scope">
@@ -307,8 +309,6 @@ onMounted(() => {
   align-items: center;
   gap: 14px;
   flex-wrap: wrap;
-  margin-bottom: 14px;
-  font-size: 12px;
 }
 .conv__state {
   display: flex;

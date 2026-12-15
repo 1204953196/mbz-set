@@ -50,6 +50,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/users/UserManageView.vue'),
         meta: { title: '账号管理' },
       },
+      {
+        path: 'leads',
+        name: 'admin-leads',
+        component: () => import('@/views/leads/LeadManageView.vue'),
+        meta: { title: '预约列表' },
+      },
     ],
   },
 ]

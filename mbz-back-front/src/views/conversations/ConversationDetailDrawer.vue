@@ -167,7 +167,7 @@ const assistantLabel = (type: AssistantType) => (type === 'sales' ? '营销助�
 
       <div v-else v-loading="loading" class="conv__timeline">
         <div v-for="message in messages" :key="message.messageId" class="conv__bubble-row" :class="`conv__bubble-row--${message.role}`">
-          <div class="conv__bubble">
+          <div class="conv__bubble-wrap">
             <div class="conv__bubble-head">
               <el-tag :type="message.role === 'user' ? 'info' : 'success'" effect="plain" size="small">
                 {{ message.role === 'user' ? '用户' : '助手' }}
@@ -175,7 +175,9 @@ const assistantLabel = (type: AssistantType) => (type === 'sales' ? '营销助�
               <span class="conv__bubble-time">{{ formatDateTime(message.createdAt) }}</span>
               <el-button link type="danger" size="small" :loading="acting" @click="removeMessage(message)">删除</el-button>
             </div>
-            <div class="conv__bubble-text">{{ message.message }}</div>
+            <div class="conv__bubble">
+              <div class="conv__bubble-text">{{ message.message }}</div>
+            </div>
             <div v-if="message.sources && message.sources.length" class="conv__bubble-sources">
               <el-collapse>
                 <el-collapse-item :title="`引用来源（${message.sources.length}）`">
@@ -243,19 +245,22 @@ const assistantLabel = (type: AssistantType) => (type === 'sales' ? '营销助�
 }
 .conv__bubble-row {
   display: flex;
-  margin-bottom: 12px;
+  margin-bottom: 16px;
 }
 .conv__bubble-row--user {
-  justify-content: flex-start;
-}
-.conv__bubble-row--assistant {
   justify-content: flex-end;
 }
-.conv__bubble {
-  max-width: 86%;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--el-fill-color-light, #f5f7fa);
+.conv__bubble-row--assistant {
+  justify-content: flex-start;
+}
+.conv__bubble-wrap {
+  display: flex;
+  flex-direction: column;
+  max-width: 88%;
+  min-width: 0;
+}
+.conv__bubble-row--user .conv__bubble-wrap {
+  align-items: flex-end;
 }
 .conv__bubble-head {
   display: flex;
@@ -263,24 +268,50 @@ const assistantLabel = (type: AssistantType) => (type === 'sales' ? '营销助�
   gap: 8px;
   margin-bottom: 6px;
 }
+.conv__bubble-row--user .conv__bubble-head {
+  justify-content: flex-end;
+}
+.conv__bubble {
+  padding: 10px 14px;
+  border-radius: var(--app-radius-xl);
+  border-bottom-left-radius: var(--app-radius-xs);
+  background: var(--app-surface-2);
+  color: var(--app-text);
+}
+.conv__bubble-row--user .conv__bubble {
+  border-bottom-left-radius: var(--app-radius-xl);
+  border-bottom-right-radius: var(--app-radius-xs);
+  background: var(--app-accent);
+  color: var(--app-text-on-accent);
+}
 .conv__bubble-time {
-  font-size: 11px;
-  opacity: 0.7;
+  font-size: var(--app-fs-2xs);
+  color: var(--app-text-faint);
+  white-space: nowrap;
 }
 .conv__bubble-text {
   white-space: pre-wrap;
   word-break: break-word;
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: var(--app-fs-sm);
+  line-height: 1.65;
 }
 .conv__bubble-sources {
-  margin-top: 8px;
-  font-size: 11px;
+  width: 100%;
+  margin-top: 6px;
+  font-size: var(--app-fs-xs);
+  text-align: left;
+}
+.conv__bubble-sources :deep(.el-collapse-item__header) {
+  height: 34px;
+  line-height: 34px;
+  background: transparent;
+  color: var(--app-text-muted);
 }
 .conv__bubble-sources pre {
   margin: 0;
   white-space: pre-wrap;
   word-break: break-all;
+  color: var(--app-text-muted);
 }
 .conv__detail-pagination {
   display: flex;

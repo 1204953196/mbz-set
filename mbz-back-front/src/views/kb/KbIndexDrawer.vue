@@ -149,8 +149,10 @@ watch(
         <el-table-column label="构建耗时" width="110" align="right">
           <template #default="scope">{{ scope.row.buildSeconds }} 秒</template>
         </el-table-column>
-        <el-table-column label="构建时间" width="170">
-          <template #default="scope">{{ formatDateTime(scope.row.builtAt) }}</template>
+        <el-table-column label="构建时间" width="190">
+          <template #default="scope">
+            <span class="ui-nowrap">{{ formatDateTime(scope.row.builtAt) }}</span>
+          </template>
         </el-table-column>
         <el-table-column label="操作" width="120" align="right">
           <template #default="scope">

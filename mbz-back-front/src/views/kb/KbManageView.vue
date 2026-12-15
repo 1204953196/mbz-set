@@ -426,8 +426,10 @@ onMounted(() => {
           </el-table-column>
           <el-table-column prop="pageCount" label="页数" width="60" align="right" />
           <el-table-column prop="chunkCount" label="切片数" width="70" align="right" />
-          <el-table-column label="上传时间" width="156">
-            <template #default="scope">{{ formatDateTime(scope.row.createdAt) }}</template>
+          <el-table-column label="上传时间" width="190">
+            <template #default="scope">
+              <span class="ui-nowrap">{{ formatDateTime(scope.row.createdAt) }}</span>
+            </template>
           </el-table-column>
           <el-table-column label="操作" width="158" align="right" fixed="right">
             <template #default="scope">
@@ -546,6 +548,8 @@ onMounted(() => {
   flex-direction: column;
   gap: var(--app-space-3);
   padding: var(--app-space-4) var(--app-space-5);
+  background: var(--app-accent-softer);
+  border-color: var(--app-accent-border);
 }
 
 .kb__task-head {
@@ -567,30 +571,41 @@ onMounted(() => {
 }
 
 .kb__overview {
-  display: flex;
-  align-items: center;
-  gap: var(--app-space-8);
-  flex-wrap: wrap;
-  padding: var(--app-space-4) var(--app-space-5);
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  padding: var(--app-space-4);
 }
 
 .kb__overview-item {
   display: flex;
   flex-direction: column;
-  gap: var(--app-space-1);
+  gap: 6px;
   min-width: 0;
+  padding: 12px 14px;
+  border-radius: var(--app-radius-lg);
+  background: var(--app-surface-2);
 }
 
 .kb__overview-label {
-  font-size: var(--app-fs-2xs);
+  font-size: var(--app-fs-xs);
   color: var(--app-text-faint);
 }
 
 .kb__overview-value {
-  font-size: var(--app-fs-md);
-  font-weight: 600;
+  overflow-wrap: anywhere;
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
   color: var(--app-text-strong);
   font-variant-numeric: tabular-nums;
+}
+
+.kb__overview > .ui-muted {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 4px;
 }
 
 .kb__task-percent {
@@ -604,5 +619,22 @@ onMounted(() => {
   align-items: flex-start;
   gap: var(--app-space-3);
   padding: var(--app-space-6);
+}
+
+@media (max-width: 1200px) {
+  .kb__overview {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .kb__overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: var(--app-space-3);
+  }
+
+  .kb__overview-value {
+    font-size: var(--app-fs-lg);
+  }
 }
 </style>

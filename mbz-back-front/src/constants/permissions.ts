@@ -52,6 +52,11 @@ export const PERMISSION_CATALOG: PermissionOption[] = [
     label: '账号管理',
     description: '创建、编辑、启停与删除后台账号，配置功能权限。',
   },
+  {
+    key: 'sales.leads',
+    label: '预约记录查看',
+    description: '只读查看门户咨询提交的预约列表（手机号与微信号已脱敏）。',
+  },
 ]
 
 export const PERMISSION_LABELS: Record<string, string> = Object.fromEntries(

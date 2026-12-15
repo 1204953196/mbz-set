@@ -103,6 +103,35 @@ export interface ConversationMessageCreatePayload {
   sources?: Array<Record<string, unknown>>
 }
 
+/** 营销线索状态（02 文档 §3.2 leadStatus）。 */
+export type LeadStatus = 'new' | 'following' | 'converted' | 'invalid'
+
+/** 营销线索渠道（02 文档 §3.2 leadChannel）。 */
+export type LeadChannel = 'web' | 'wechat' | 'phone' | 'referral' | 'other'
+
+/** 营销线索条目（只读；手机号与微信号已在接口层脱敏）。 */
+export interface LeadItem {
+  leadId: string
+  phone: string | null
+  wechat: string | null
+  intentSubject: string | null
+  intentPosition: string | null
+  channel: LeadChannel | null
+  status: LeadStatus
+  vipReported: boolean
+  createdAt: string
+}
+
+/** 线索列表查询条件。 */
+export interface LeadQuery {
+  status?: LeadStatus | ''
+  channel?: LeadChannel | ''
+  startTime?: string
+  endTime?: string
+  page: number
+  pageSize: number
+}
+
 /** 登录后的管理员身份。 */
 export interface AdminProfile {
   adminId: string

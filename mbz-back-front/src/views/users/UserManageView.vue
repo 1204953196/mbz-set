@@ -302,8 +302,10 @@ onMounted(() => {
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="最近登录" width="156">
-            <template #default="scope">{{ formatDateTime(scope.row.lastLoginAt) }}</template>
+          <el-table-column label="最近登录" width="190">
+            <template #default="scope">
+              <span class="ui-nowrap">{{ formatDateTime(scope.row.lastLoginAt) }}</span>
+            </template>
           </el-table-column>
           <el-table-column label="操作" width="210" align="right">
             <template #default="scope">

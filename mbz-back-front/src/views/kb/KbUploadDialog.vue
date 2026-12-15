@@ -211,6 +211,25 @@ watch(
   width: 100%;
 }
 
+.upload__control :deep(.el-upload-dragger) {
+  padding: var(--app-space-6) var(--app-space-4);
+  border: 1px dashed var(--app-border-strong);
+  border-radius: var(--app-radius-lg);
+  background: var(--app-surface-2);
+  transition: border-color var(--app-duration-fast) var(--app-ease),
+    background-color var(--app-duration-fast) var(--app-ease);
+}
+
+.upload__control :deep(.el-upload-dragger:hover) {
+  border-color: var(--app-accent);
+  background: var(--app-accent-softer);
+}
+
+.upload__control :deep(.el-icon--upload) {
+  margin-bottom: 10px;
+  color: var(--app-accent);
+}
+
 .upload__tip {
   font-size: var(--app-fs-xs);
   color: var(--app-text-faint);
