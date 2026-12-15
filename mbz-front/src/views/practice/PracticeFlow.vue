@@ -8,9 +8,10 @@
     </header>
 
     <section v-if="!store.studentId && !store.demoMode" class="panel connect">
-      <h2>{{ busy ? pendingLabel : '课程会话' }}</h2>
-      <p class="hint">使用当前平台登录会话读取已购课程。</p>
-      <el-button v-if="!sessionExpired" :loading="busy" @click="loadSession">重新读取课程</el-button>
+      <h2>{{ busy ? pendingLabel : '无法读取课程' }}</h2>
+      <p class="hint">{{ busy ? '正在查找你的已购课程…' : error || '检查网络连接后再试一次。' }}</p>
+      <el-button v-if="sessionExpired" @click="goLogin">重新登录平台</el-button>
+      <el-button v-else :loading="busy" @click="loadSession">重新读取课程</el-button>
     </section>
 
     <el-tabs v-else v-model="tab" class="study-tabs">
@@ -105,6 +106,7 @@
                 <el-icon><Reading /></el-icon>
                 <span>{{ courseId ? '课程素材加载失败' : '请先选择课程' }}</span>
                 <el-button v-if="courseId && !sessionExpired" @click="loadCourse">重试加载素材</el-button>
+                <el-button v-else-if="!courseId && store.courses.length === 1" @click="selectFirstCourse">选择这门课程</el-button>
               </div>
             </section>
           </div>
@@ -133,6 +135,10 @@
             <el-button v-if="hasUnfinished" class="continue" :disabled="busy" @click="continuePaper">
               <el-icon><RefreshLeft /></el-icon>继续未交卷{{ noun }}
             </el-button>
+            <div v-else-if="pendingFailed" class="hint" role="status">
+              暂时无法确认有无待交卷记录。
+              <el-button link type="primary" :disabled="busy" :loading="checkingPending" @click="refreshPending">重查未交卷{{ noun }}</el-button>
+            </div>
           </aside>
         </div>
 
@@ -180,7 +186,10 @@
                 <span class="results-heading__icon" aria-hidden="true"><el-icon><Trophy /></el-icon></span>
                 成绩概览
               </h2>
-              <el-button type="primary" class="back-course" :icon="RefreshLeft" @click="resetPaper">返回选课</el-button>
+              <div class="inline">
+                <el-button @click="router?.push('/analytics')">查看学情报告</el-button>
+                <el-button type="primary" class="back-course" :icon="RefreshLeft" @click="returnToCourses">返回选课</el-button>
+              </div>
             </div>
             <div v-if="difficultyParts.length" class="difficulty-chips">
               <span class="difficulty-chips__label">难度分布</span>
@@ -230,6 +239,9 @@
               <span class="result-note__label"><el-icon><CircleCheckFilled /></el-icon>参考答案</span>
               <p>{{ item.grade.reference }}</p>
             </div>
+            <button type="button" class="text-link ask-tutor" @click="explain(item.question, item.index, result?.practiceId)">
+              <ChatLineSquare /> 请助教讲解这道题
+            </button>
           </article>
         </section>
       </el-tab-pane>
@@ -244,8 +256,8 @@
             <span class="mark"><strong>{{ row.totalScore ?? '—' }}</strong> / {{ row.fullScore }}</span>
             <el-button text type="primary" @click="openReview(row.practiceId)">回顾<el-icon><ArrowRight /></el-icon></el-button>
           </div>
-          <el-empty v-if="!history?.items.length && !busy" :image-size="96" :description="error ? '记录加载失败' : '暂无已提交记录'">
-            <el-button v-if="error" @click="loadHistory(history?.page ?? 1)">重新加载</el-button>
+          <el-empty v-if="!history?.items.length && !busy" :image-size="96" :description="historyRetryPage ? '记录加载失败' : '暂无已提交记录'">
+            <el-button v-if="historyRetryPage" @click="loadHistory(historyRetryPage)">重新加载</el-button>
             <el-button v-else @click="tab = 'current'">{{ phase === 'setup' ? '开始' + noun : '返回' + noun }}</el-button>
           </el-empty>
           <el-pagination v-if="history && history.total > history.pageSize" :current-page="history.page" :page-size="history.pageSize"
@@ -254,7 +266,7 @@
       </el-tab-pane>
     </el-tabs>
 
-    <el-dialog v-model="reviewVisible" title="逐题回顾" class="review-dialog" width="860px" top="6vh" destroy-on-close>
+    <el-dialog v-model="reviewVisible" title="逐题回顾" class="review-dialog" @opened="focusReview" width="min(860px, 94vw)" top="6vh" destroy-on-close>
       <template v-if="review">
         <div class="review-score inline spread"><strong>{{ review.courseTitle || title }}</strong><b>{{ review.totalScore ?? "—" }} / {{ review.fullScore }}</b></div>
         <div class="inline spread review-filter">
@@ -263,9 +275,9 @@
             @click="onlyMissed = !onlyMissed"><el-icon><Filter /></el-icon>{{ onlyMissed ? '查看全部' : '只看未满分' }}</button>
         </div>
         <p v-if="reviewDifficultySummary" class="hint review-levels">难度分布：{{ reviewDifficultySummary }}</p>
-        <el-collapse>
+        <el-collapse v-model="expandedQuestions">
           <el-collapse-item v-for="item in onlyMissed ? missedItems : reviewItems" :key="item.question.questionId"
-            :name="item.question.questionId">
+            :name="item.question.questionId" :data-review-item="item.index + 1">
             <template #title>
               <span class="review-title">
                 <b>第 {{ item.index + 1 }} 题</b>
@@ -293,6 +305,9 @@
               <span class="result-note__label"><el-icon><CircleCheckFilled /></el-icon>参考答案</span>
               <p>{{ item.grade.reference }}</p>
             </div>
+            <button type="button" class="text-link ask-tutor" @click="explain(item.question, item.index, review.practiceId)">
+              <ChatLineSquare /> 请助教讲解这道题
+            </button>
           </el-collapse-item>
         </el-collapse>
       </template>
@@ -302,7 +317,9 @@
 
 <script setup lang="ts">
 import { isAxiosError } from "axios";
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { routerKey } from "vue-router";
+import { useTeachingStore } from "@/stores/teaching";
 import StudyLandscape from "./StudyLandscape.vue";
 import { ArrowRight, Calendar, ChatLineSquare, Check, CircleCheckFilled, Clock, Collection, DataAnalysis,
   Document, DocumentChecked, EditPen, Filter, Loading, Reading, RefreshLeft, Right, Search, Trophy } from "@element-plus/icons-vue";
@@ -319,12 +336,23 @@ import type { AnswerValue, GradeResult, Question } from "@/types";
 import type {
   PracticeDetailResponse, PracticeHistoryResponse, PracticeStartResponse, PracticeSubmitResponse
 } from "@/types/practice";
-import { durationAllowed, publicQuestion, readableGrade } from "./practiceReview";
+import { durationAllowed, publicQuestion, readableGrade, tutorQuestion } from "./practiceReview";
 import { clearDrafts, draftKey, loadDraft, saveDraft } from "./answerDraft";
 import demo from "./demoCatalog.json";
 
 const props = defineProps<{ mode: "practice" | "chapter_exam" }>();
+const router = inject(routerKey, null);
 const store = usePracticeStore();
+const teaching = useTeachingStore();
+
+function explain(question: Question, index: number, id?: string) {
+  const path = isExam.value ? "/exam" : "/practice";
+  teaching.prepare(tutorQuestion(question), "返回第 " + (index + 1) + " 题", {
+    path,
+    query: id ? { review: id, item: String(index + 1) } : { history: "1" }
+  });
+  void router?.push("/chat?tab=teaching");
+}
 const portal = usePortalStore();
 const sessionExpired = ref(false);
 const isExam = computed(() => props.mode === "chapter_exam");
@@ -356,6 +384,10 @@ const selected = ref<string[]>([]);
 const busy = ref(false);
 const confirming = ref(false);
 const hasUnfinished = ref(false);
+const pendingFailed = ref(false);
+const checkingPending = ref(false);
+let disposed = false;
+onBeforeUnmount(() => { disposed = true; });
 const pendingLabel = ref("");
 const error = ref("");
 const practiceId = ref("");
@@ -389,9 +421,18 @@ watch(answers, persistDraft, { deep: true, flush: "sync" });
 watch(() => store.studentId, () => resetSession(), { flush: "sync" });
 const result = ref<PracticeSubmitResponse>();
 const history = ref<PracticeHistoryResponse>();
+const historyRetryPage = ref<number>();
 const review = ref<PracticeDetailResponse>();
 const missedResults = ref(false);
 const reviewVisible = ref(false);
+const expandedQuestions = ref<string[]>([]);
+let focusIndex = 0;
+function focusReview() {
+  if (focusIndex) {
+    document.querySelector<HTMLElement>(`[data-review-item="${focusIndex}"]`)?.scrollIntoView?.({ block: "nearest" });
+    focusIndex = 0;
+  }
+}
 const onlyMissed = ref(false);
 const difficultyDistribution = ref<Record<string, number>>({});
 const difficultyParts = computed(() =>
@@ -583,18 +624,18 @@ function formatDate(value?: string | null): string { return value ? new Date(val
 
 /** 网络失败时保留当前试卷与作答，允许用户重试。 */
 async function run(label: string, work: () => Promise<void>): Promise<void> {
-  if (busy.value) return;
+  if (disposed || busy.value) return;
+  const token = portal.token;
+  const account = portal.account;
   busy.value = true;
   pendingLabel.value = label;
   error.value = "";
   sessionExpired.value = false;
   try { await work(); } catch (cause) {
-    const failure = cause as {
-      message?: string;
-      response?: { status?: number; data?: { code?: number; message?: string } };
-    };
-    const message = failure.response?.data?.message || failure.message || "操作失败，请重试";
-    if (failure.response?.status === 401 || failure.response?.data?.code === ErrorCode.UNAUTHORIZED ||
+    if (disposed || token !== portal.token || account !== portal.account) return;
+    const response = isAxiosError(cause) ? cause.response : undefined;
+    const message = response?.data?.message || (cause instanceof Error ? cause.message : "");
+    if (response?.status === 401 || response?.data?.code === ErrorCode.UNAUTHORIZED ||
         (cause instanceof ApiError && cause.code === ErrorCode.UNAUTHORIZED)) {
       error.value = "登录会话已失效，请重新登录平台";
       sessionExpired.value = true;
@@ -603,10 +644,17 @@ async function run(label: string, work: () => Promise<void>): Promise<void> {
         showCancelButton: false,
         closeOnClickModal: false,
         closeOnPressEscape: false
-      }).then(goLogin).catch(() => {});
+      }).then(() => {
+        if (!disposed && token === portal.token && account === portal.account) goLogin();
+      }).catch(() => {});
     } else {
-      error.value = message;
-      showErrorToast(message);
+      // 代理误连到不提供练习路由的服务时，框架只会返回通用的 Not Found。
+      if (message === "Not Found" || (response?.status === 404 && !response.data?.message)) {
+        error.value = "练习服务暂不可用，请稍后重试或联系管理员检查服务配置";
+      } else if (isAxiosError(cause) && !response?.data?.message) {
+        error.value = "服务暂时不可用，请稍后重试";
+      } else error.value = message || "操作失败，请重试";
+      showErrorToast(error.value);
     }
   } finally { busy.value = false; }
 }
@@ -624,15 +672,21 @@ function goLogin(): void {
 /** 直接复用平台登录时拿到的上游 token，不再重复登录课程平台。 */
 async function refreshPending(): Promise<void> {
   const student = store.studentId;
+  if (disposed || checkingPending.value) return;
   if (!student) {
     hasUnfinished.value = false;
     return;
   }
+  checkingPending.value = true;
   try {
     const status = await practiceApi.pending(store.studentId, props.mode, store.token);
-    if (student === store.studentId && phase.value === "setup") hasUnfinished.value = status.hasPending;
+    if (student !== store.studentId || phase.value !== "setup") return;
+    hasUnfinished.value = status.hasPending;
+    pendingFailed.value = false;
   } catch {
-    hasUnfinished.value = false;
+    if (student === store.studentId && phase.value === "setup") pendingFailed.value = true;
+  } finally {
+    checkingPending.value = false;
   }
 }
 
@@ -640,10 +694,7 @@ async function loadSession(): Promise<void> {
   await run("正在读取课程平台会话", async () => {
     await store.connect();
   });
-  if (!error.value) {
-    selectFirstCourse();
-    await refreshPending();
-  }
+  if (!disposed && !error.value && store.studentId) await initializeTask();
 }
 function resetPaper(): void {
   activeDraft = "";
@@ -654,6 +705,13 @@ function resetPaper(): void {
   result.value = undefined;
   missedResults.value = false;
   phase.value = "setup";
+}
+function returnToCourses(): void {
+  resetPaper();
+  // 从学习首页续答时没有经过选课步骤，或原卷与上次加载的课程不同。
+  if (!store.courses.some(course => course.id === courseId.value)) courseId.value = "";
+  if (!courseId.value) selectFirstCourse();
+  else if (loadedCourseId.value !== courseId.value) void loadCourse();
 }
 async function openLiveCourses(): Promise<void> {
   store.requestLiveCourses();
@@ -668,12 +726,14 @@ function disconnect(): void {
 function resetSession(): void {
   resetPaper();
   hasUnfinished.value = false;
+  pendingFailed.value = false;
   courseId.value = "";
   loadedCourseId.value = "";
   catalogRows.value = [];
   availableDurations.value = {};
   selected.value = [];
   history.value = undefined;
+  historyRetryPage.value = undefined;
   review.value = undefined;
   reviewVisible.value = false;
   tab.value = "current";
@@ -735,7 +795,12 @@ async function start(): Promise<void> {
           videos: selectedRows.value.map(row => ({ videoId: row.videoId })) }, store.token);
     } catch (error) {
       // 考试冲突可能来自另一个章节，仅在用户主动继续时恢复原卷。
-      if (!isExam.value && error instanceof ApiError && error.code === ErrorCode.CONFLICT && await resumeCurrent()) return;
+      const conflict = (error instanceof ApiError && error.code === ErrorCode.CONFLICT) ||
+        (isAxiosError(error) && error.response?.status === 409);
+      if (conflict && store.studentId === data.studentId && !disposed) {
+        if (!isExam.value && await resumeCurrent()) return;
+        void refreshPending();
+      }
       throw error;
     }
     if (store.studentId !== data.studentId) return;
@@ -783,6 +848,12 @@ async function submit(): Promise<void> {
       if (student !== store.studentId || submittedDraft !== activeDraft) return;
       if (!detail || detail.status !== "submitted" || detail.totalScore === null) throw error;
       questions.value = detail.questions;
+      // 相同试卷可能已经在另一标签页交卷，回顾以最终保存的答案为准。
+      const submittedAnswers: Record<string, AnswerValue> = {};
+      for (const row of detail.answers) {
+        if (row.answer != null) submittedAnswers[row.questionId] = row.answer;
+      }
+      answers.value = submittedAnswers;
       result.value = {
         practiceId: id,
         totalScore: detail.totalScore,
@@ -796,43 +867,85 @@ async function submit(): Promise<void> {
     if (submittedDraft !== activeDraft) return;
     activeDraft = "";
     hasUnfinished.value = false;
+    pendingFailed.value = false;
     phase.value = "result";
   });
 }
 async function loadHistory(page = 1): Promise<void> {
   await run("正在加载记录", async () => {
     const student = store.studentId;
-    const records = await practiceApi.history(student, props.mode, page, store.token);
-    if (student === store.studentId) history.value = records;
+    try {
+      const records = await practiceApi.history(student, props.mode, page, store.token);
+      if (student !== store.studentId) return;
+      history.value = records;
+      historyRetryPage.value = undefined;
+    } catch (cause) {
+      // 列表和回顾详情分别获取。详情成功不能清掉列表失败的重试入口。
+      if (student !== store.studentId) return;
+      history.value = undefined;
+      historyRetryPage.value = page;
+      throw cause;
+    }
   });
 }
-watch(tab, (value) => {
+let openedFromHome = false;
+watch(tab, async (value) => {
   if (!sessionExpired.value) error.value = "";
-  if (value === "history") void loadHistory();
-  else if (phase.value === "setup") void refreshPending();
-});
-// 默认选中第一门已购课程并加载章节，生成试卷仍须学生主动点击。
-function selectFirstCourse(): void {
-  const [first] = store.courses;
-  if (first && !courseId.value) chooseCourse(first.id);
-}
-onMounted(() => {
-  if (!store.studentId && !store.demoMode) void loadSession();
-  else {
+  if (value === "history") {
+    await loadHistory();
+    const id = router?.currentRoute.value.query.review;
+    if (!openedFromHome && typeof id === "string" && id && !sessionExpired.value && store.studentId) {
+      openedFromHome = true;
+      await openReview(id, Number(router?.currentRoute.value.query.item));
+    }
+  } else if (phase.value === "setup") {
     selectFirstCourse();
     void refreshPending();
   }
 });
+function selectFirstCourse() {
+  const [first] = store.courses;
+  if (first && !courseId.value) chooseCourse(first.id);
+}
+
+/** 首页可以带来课程、未交卷任务或某次复盘。课程必须在当前登录者的已购列表里。 */
+async function initializeTask() {
+  const query = router?.currentRoute.value.query ?? {};
+  if (query.resume === "1") {
+    await continuePaper();
+    if (disposed || phase.value === "paper" || sessionExpired.value) return;
+  }
+  if (query.history === "1" || typeof query.review === "string") {
+    tab.value = "history";
+    return;
+  }
+  const chosen = store.courses.find(course => course.id === query.course);
+  if (chosen) chooseCourse(chosen.id);
+  else if (query.course) {
+    error.value = "没有找到这门已购课程，请重新选择。";
+    showErrorToast(error.value);
+  } else selectFirstCourse();
+  await refreshPending();
+}
+onMounted(() => {
+  if (!store.studentId && !store.demoMode) void loadSession();
+  else void initializeTask();
+});
 watch(phase, () => {
-  document.querySelector(".app-shell__main")?.scrollTo?.(0, 0);
-  if (window.matchMedia?.("(max-width: 900px)").matches) window.scrollTo(0, 0);
+  window.scrollTo(0, 0);
 }, { flush: "post" });
-async function openReview(id: string): Promise<void> {
+async function openReview(id: string, item = 0): Promise<void> {
   await run("正在加载回顾", async () => {
     const student = store.studentId;
     const detail = await practiceApi.detail(id, student, store.token);
     if (student !== store.studentId) return;
+    if (detail.studentId !== student || detail.practiceId !== id || detail.sessionType !== props.mode) {
+      throw new Error("这份试卷不在当前记录中，请从列表重新选择");
+    }
+    if (detail.status !== "submitted") throw new Error("这份试卷尚未交卷，请先继续作答");
     onlyMissed.value = false;
+    focusIndex = Number.isInteger(item) && item > 0 && item <= detail.questions.length ? item : 0;
+    expandedQuestions.value = focusIndex ? [detail.questions[focusIndex - 1].questionId] : [];
     review.value = detail;
     reviewVisible.value = true;
   });

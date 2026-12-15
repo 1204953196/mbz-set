@@ -1,133 +1,80 @@
-# 码帮智 · 前端工程（mbz-front）
+# 码帮智 · 学习平台前端
 
-> **owner：组长**（工程骨架 + 公共组件 + 类型层 + axios 封装 + 布局 + 页面结构）。
-> 各领域页面由对应 owner 在自己的目录内实现，**不得修改** `src/components/`、`src/types/`、`src/api/http.ts`、`src/layouts/`、`src/config/`。
+工程使用 Vue 3、Vite、TypeScript、Vue Router、Pinia、Element Plus、Axios 和 ECharts。
 
-## 技术栈
+## 本地开发
 
-Vue 3 + Vite + TypeScript + Vue Router + Pinia + Element Plus + Axios + ECharts
-
-## 页面结构：两套壳，职责不重合
-
-| 壳 | 承载 | 定位 | 鉴权 |
-|---|---|---|---|
-| **门户官网壳** `PortalLayout` | `/`（官网首页）、`/login` | 对外获客层：品牌、能力、课程、师资 + 访客客服入口。**不承载任何登录后的学习功能内容** | 公开 |
-| **应用壳** `DefaultLayout` | `/home`、`/chat`、`/practice`、`/exam`、`/analytics` | 登录后的功能工作区：左侧分组导航是功能页之间**唯一**的横向跳转通道 | 见路由口径 |
-
-### 路由口径
-
-| 路径 | 页面 | 鉴权 | owner |
-|---|---|---|---|
-| `/` | 门户官网首页 | 公开 | 组长 |
-| `/login` | 登录页 | 公开 | 组长 |
-| `/home` | **登录后工作台**（需求功能目录 + 入口中枢） | 需登录 | 组长 |
-| `/chat?tab=sales` | 对话页 · 营销客服标签 | **访客可用** | 组长建外壳 / 组员2 填充内容 |
-| `/chat?tab=teaching` | 对话页 · 答疑助教标签 | 需登录 | 组长建外壳 / 组员3 填充内容 |
-| `/practice` | 自主练习页 | 需登录 | 组员1 |
-| `/exam` | 章节考试页 | 需登录 | 组员1 |
-| `/analytics` | 学情看板页 | 需登录 | 组员4 |
-
-### 边界划分（首页与功能页不重合）
-
-- **官网首页**只回答「平台是什么、能做什么、怎么开始」：Hero → 平台能力 → 热门课程 → 名师团队 → 行动召唤。
-  不放学习进度、资料库、题目、对话、图表 —— 这些分别归 `/home`、`/analytics`、`/practice`、`/chat`。
-- **登录后工作台** `/home` 是功能中枢：功能入口、学习闭环流程、需求功能目录（FR 编号 → 页面入口）。
-  它只做**目录与入口**，不复制任何功能页的业务内容。
-- **功能页**各自只承载本域：页面开头先列本域功能清单（来自 `src/config/features.ts`），再放业务内容。
-- **营销客服只有一处实现**：官网右下角客服浮窗是**纯入口**，跳 `/chat?tab=sales`；官网不内嵌第二套对话。
-
-## 目录与归属
-
-| 路径 | 内容 | owner |
-|---|---|---|
-| `src/types/` | TS 类型（02 文档 §7 / §8 唯一来源） | 组长 |
-| `src/api/http.ts` | axios 实例：统一 baseURL、解包、弹错、注入 X-Trace-Id | 组长 |
-| `src/api/{sales,teaching,practice,analytics}.ts` | 各域接口封装 | 对应领域 owner |
-| `src/components/` | `ChatWindow` / `QuestionRenderer` / `ResultPanel`（props 已冻结） | 组长 |
-| `src/layouts/PortalLayout.vue` | 门户官网壳：顶栏 + 多栏页脚 + 访客客服入口 | 组长 |
-| `src/layouts/DefaultLayout.vue` | 应用壳：左侧分组导航 + 顶栏（标题/归属说明/当前学生）+ 内容区 | 组长 |
-| `src/config/navigation.ts` | 应用壳导航 + 门户公开导航（**页面结构单一数据源**） | 组长 |
-| `src/config/features.ts` | 需求功能目录：能力域 → FR 编号 → 功能 → 页面入口 | 组长 |
-| `src/stores/useSession.ts` | 跨域共享状态（studentId / conversationId） | 组长 |
-| `src/stores/{sales,teaching,practice,analytics}.ts` | 各域 store 骨架 | 对应领域 owner |
-| `src/views/portal/` | 门户官网首页 / 登录页 + 静态占位数据 | 组长 |
-| `src/views/workspace/` | 登录后工作台（功能中枢） | 组长 |
-| `src/views/chat/ChatPage.vue` | 对话页外壳（双标签 + 按标签鉴权） | 组长 |
-| `src/views/chat/SalesChatPanel.vue` | 对话页营销标签内容 | 组员2 |
-| `src/views/chat/TeachingChatPanel.vue` | 对话页答疑标签内容 | 组员3 |
-| `src/views/placeholder/` | 练习 / 考试 / 看板占位页（owner 交付后替换为自己的页面） | 组长 |
-| `src/views/practice*` `src/views/exam*` | 自主练习页 / 章节考试页 | 组员1 |
-| `src/views/analytics*` | 学情看板页 | 组员4 |
-
-## 公共组件 props 契约（已冻结，D2）
-
-### ChatWindow
-
-```ts
-interface Props {
-  messages: ChatMessage[]
-  loading?: boolean      // 默认 false
-  disabled?: boolean     // 默认 false
-  placeholder?: string   // 默认 "请输入内容，Ctrl + Enter 发送"
-  emptyText?: string     // 默认 "还没有对话记录"
-}
-// emit: (event: "send", message: string) => void
-```
-
-### QuestionRenderer
-
-```ts
-interface Props {
-  question: Question
-  modelValue?: AnswerValue | null   // v-model
-  readonly?: boolean
-  showExplanation?: boolean
-}
-// emit: (event: "update:modelValue", value: AnswerValue) => void
-```
-
-### ResultPanel
-
-```ts
-interface Props {
-  results: GradeResult[]
-  totalScore?: number | null
-  fullScore?: number       // 默认 100
-  correctCount?: number
-  questionCount?: number
-}
-```
-
-## 铁律（01 文档 §3.2 / §10，AGENTS.md §9）
-
-- 请求一律走 `src/api/http.ts`，**禁止页面内裸 axios**
-- 统一响应 `{code, message, data, traceId}`，成功时 http 层已解包出 `data`
-- 错误提示由 axios 拦截器统一弹出，**页面不重复弹**
-- 题型渲染统一 `QuestionRenderer`，分支由 `QUESTION_TYPE_BRANCH` 决定
-- 页面**禁止**出现 `questionType === "indefinite"` 这类判断（`indefinite` / `essay` 只存在于映射表与渲染分支）
-- 外部 ID 一律 string（`courseId` / `chapterId` / `videoId` / `studentId`），发请求前断言 `typeof id === "string"`
-- `durationSeconds` 是浮点秒，**不取整**；分钟由 `durationSeconds / 60` 得出
-- props 一律显式 TS interface，**禁止 any**
-- 所有列表页必须有 loading / empty / error 三态
-- **新增功能页**：在 `src/config/navigation.ts` 加一条导航、在 `src/config/features.ts` 加条目，再实现自己的页面 —— 不要改布局与公共组件
-
-## 命令（Windows PowerShell）
+在 `mbz-front` 下执行以下命令。首次安装依赖后可直接启动开发服务器。实际预览地址以 Vite 输出为准。
 
 ```powershell
-npm install
-npm run dev        # 开发服务器，/api 代理到 127.0.0.1:8000
-npm run type-check # vue-tsc 类型检查
-npm run build      # 类型检查 + 生产构建，产物在 dist/
-npm run test       # Vitest 单测
+npm.cmd ci
+npm.cmd run dev
+npm.cmd run type-check
+npm.cmd run test -- --maxWorkers=3 --minWorkers=1
+npm.cmd run build
 ```
 
-## 后端联调
+Vite 默认使用 5173 端口。`npm.cmd run build` 包含类型检查，结果写入 `dist/`。
 
-先在后端仓库启动服务（默认 8000）：
+联调时请将 `/api/v1` 转发到完整后端 `api.main:app`。课程咨询专用入口 `scripts.sales_assistant` 只注册健康检查与销售接口。若健康检查正常但练习返回 `40400 Not Found`，可在代理目标的 `/openapi.json` 中检查是否有 `/api/v1/practice/available-videos`。
 
-```powershell
-cd ..\mbz-back
-.\.venv\Scripts\python.exe -m uvicorn api.main:app --reload
-```
+## 访问路径
 
-Vite 已配置 `/api` 代理到 `http://127.0.0.1:8000`，前端无需额外配置。
+| 页面 | 路径 | 使用方式 |
+| --- | --- | --- |
+| 官网 | `/` | 按方向、课程名、岗位或关键词找课，切换学习路线，查看常见问题 |
+| 全部公开课 | `/?all=1#courses` | 浏览公开目录，点开课程可带着原始课名咨询 |
+| 登录 | `/login` | 码帮主学院账号登录。仅允许跳回已注册的站内学习页，保留课程或回顾参数 |
+| 学习首页 | `/home` | 优先续答未交卷的任务，其次是复习建议、已购课程和首次选课。最近作答按提交时间混排 |
+| 我的课程 | `/my-courses` | 从已购课程进入练习、章节考试和助教答疑 |
+| 所有课程 | `/courses` | 翻阅上游课程列表，查看详情或发起选课咨询 |
+| AI 答疑 | `/chat?tab=teaching` | 输入问题和代码、查看课件出处、打开历史会话续聊、返回原来的试卷或学情报告 |
+| 自主练习 | `/practice` | 在一个章节选择总时长 45 至 120 分钟的可用课件，支持草稿、提交和回顾 |
+| 章节考试 | `/exam` | 选择课程与章节，系统根据非空课件摘要确定范围 |
+| 学情报告 | `/analytics` | 查看有效作答、趋势和薄弱章节，带着具体知识点去问助教 |
+
+官网在 `PortalLayout` 内提供访客咨询。收起后可以继续对话，结束或新建会话会清空旧内容并更换会话编号。预约表单需要有效手机号和明确勾选同意。历史地址 `/portal` 和 `/portal/login` 仍会跳回相应公开页面。`/chat` 和旧的 `/chat?tab=sales` 均由助教页接管，未登录时提示登录。
+
+登录后使用 `DefaultLayout`。练习和考试支持 `?course=<课程编号>`、`?resume=1`、`?history=1` 和 `?review=<试卷编号>`，从答疑返回时可加 `&item=<题号>` 自动展开对应题目。只有已购课程可以预选。进入答疑只会预填问题，点击发送后才会发起请求。题面和对话草稿只保留在内存里。作答草稿使用当前标签页的 `sessionStorage`，按学员、任务类型和试卷区分，12 小时后失效。
+
+## 数据与联调
+
+- 首页精选和所有课程共用 `fetchFrontCourseList`，首页按接口顺序展示前 5 门。搜索和方向筛选读取完整公开列表。课程卡不展示价格。`src/views/portal/catalog.json` 对应 `../mbz-back/data/sales_courses.json` 的 38 条记录，用于补充分类、导读和短标题。接口失败时首页会标明正在使用本地目录，接口正常返回空列表时则显示暂无课程。
+- 登录与课程列表通过 `src/api/mbzEdu.ts` 连接码帮主学院，默认站点为 `https://www.mbz-edu.cn`，可用 `VITE_MBZ_EDU_BASE` 覆盖。使用 `token` 请求头。学员标识从会员资料读取，缺少身份时不发出答疑请求。退出或切换登录账号会清除答疑、学情和练习状态。
+- 练习读取课程、章节和视频时使用 `/practice-upstream`，Vite 开发代理去除前缀后转发到学院。其他业务请求由 `src/api/http.ts` 处理，Vite 将 `/api/v1` 转发到 `http://127.0.0.1:8000`。服务器部署需要相应的反向代理、应用路由回退和可用的后端服务。出题与判分还依赖后端任务处理进程和可用的模型。
+- 学情接口返回 `courseId` 和 `courseTitle` 时，可按课程筛选趋势和薄弱点，再点选单个知识点。旧接口缺少归属字段时保留全部数据，不根据课程名猜测归属。
+- 列表、学情与答疑有各自的加载和错误处理，接口失败时可分别重试。外部编号使用字符串，长整型在 JSON 解析前保护精度。课程富文本转为纯文本，助教代码块按文本展示。
+- `src/config/navigation.ts` 管理公开及学习导航。`src/config/features.ts` 用于检查需求覆盖范围。页面按实际操作组织，研发分工和需求编号只保留在开发资料与测试中。
+- 学情报告使用真实登录身份，查询时透传课程平台凭证。练习默认加载第一门已购课程，来自课程页的有效链接优先指定课程。出卷需要学员主动确认。插图、大小和生成提示词见 [图片来源清单](./IMAGE_SOURCES.md)。
+
+## 工程分工与约定
+
+原项目由组长维护工程骨架、公共组件、类型、请求封装、导航与布局。领域开发遵循原分工，公共层变更由公共层维护者统筹。
+
+| 领域 | 对应实现 | 归属 |
+| --- | --- | --- |
+| 门户、学习首页和课程 | `src/views/portal`、`src/views/workspace`、`src/views/courses`、`src/layouts` | 组长 |
+| 自主练习和章节考试 | `src/views/practice`、`src/api/practice.ts`、`src/stores/practice.ts` | 组员 1 |
+| 选课与咨询 | `src/components/portal` 及对应营销接口 | 组员 2 与公共层 |
+| 答疑助教 | `src/views/chat/TeachingChatPanel.vue`、`src/api/teaching.ts`、`src/stores/teaching.ts` | 组员 3 |
+| 学情分析 | `src/views/analytics`、`src/api/analytics.ts`、`src/stores/analytics.ts` | 组员 4 |
+
+页面通过对应的 API 文件发请求，统一业务响应 `{code, message, data, traceId}` 由 HTTP 层解包。学院接口有单独的成功码和响应结构。外部编号保持字符串，课件时长保留浮点秒参与校验，只在显示时进行换算。新增页面需同步维护导航、路由、需求覆盖测试和界面状态。组件参数和事件保持显式 TypeScript 类型，公共题型分支沿用原统一映射。
+
+## 公共组件
+
+| 组件 | 用途 |
+| --- | --- |
+| `ChatWindow.vue` | 消息、反馈、课件出处与输入框。支持 `prefill`、`v-model:draft`、`send` 和插槽 |
+| `ChatReply.vue` | 识别强调、行内代码和围栏代码，使用文本节点渲染，可复制代码 |
+| `QuestionRenderer.vue` | 题型渲染、作答与只读回顾。题型映射由 `QUESTION_TYPE_BRANCH` 维护 |
+| `ResultPanel.vue` | 总分、答对数量和单题结果 |
+| `CourseArt.vue` | 首页、课程列表和学习首页共用的课程封面 |
+
+## 联调检查
+
+1. 以访客身份搜索 Vue.js，打开课程详情并进入咨询，确认未点击发送时不会发起咨询请求。
+2. 使用测试账号进入学习首页，检查已购课程、未交卷任务、最近作答与学情概况。
+3. 在测试环境打开一份未交卷练习，输入答案后刷新并继续作答。提交后筛选未满分题，带题去问助教，再返回对应试卷。
+4. 查看学情趋势和薄弱章节。退出后切换账号，确认旧对话、旧回复和未发出的草稿不会出现在新会话里。
+5. 手机宽度下检查顶部导航、搜索、课程咨询、答题卡、提交按钮和图表边界。

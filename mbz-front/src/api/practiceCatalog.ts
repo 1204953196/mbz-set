@@ -1,4 +1,7 @@
 import { ApiError, ErrorCode } from "@/api/http";
+import { MBZ_EDU_TOKEN_EXPIRED_CODE } from "@/api/mbzEdu";
+import { parseCourseJson } from "@/utils/courseJson";
+export { parseCourseJson } from "@/utils/courseJson";
 
 /** 课程平台和练习后端使用不同的响应包裹，课程平台请求通过同源代理。 */
 const base = "/practice-upstream";
@@ -13,13 +16,6 @@ export interface CourseMaterial {
   sortOrder: number;
 }
 
-/** JSON 解析前保留超出安全整数范围的雪花 ID。匹配完整字符串以避开教材原文。 */
-export function parseCourseJson(raw: string): unknown {
-  return JSON.parse(raw.replace(/"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g, value =>
-    /^-?\d+$/.test(value) && !Number.isSafeInteger(Number(value)) ? JSON.stringify(value) : value
-  ));
-}
-
 function id(value: unknown): string {
   if (typeof value === "string" && value.length) return value;
   if (typeof value === "number" && Number.isSafeInteger(value)) return String(value);
@@ -31,14 +27,28 @@ interface Page { items?: Row[]; records?: Row[]; list?: Row[]; hasNext?: boolean
 
 async function upstream<T>(path: string, token: string, method = "GET", withBody = false): Promise<T> {
   if (!token.trim()) throw new ApiError(ErrorCode.UNAUTHORIZED, "请先登录课程平台", "");
-  const response = await fetch(base + path, {
-    method, headers: { token, ...(withBody ? { "Content-Type": "application/json" } : {}) },
-    body: withBody ? "{}" : undefined, redirect: "error", signal: AbortSignal.timeout(12_000)
-  });
-  if (response.status === 401) throw new ApiError(ErrorCode.UNAUTHORIZED, "登录会话已失效", "");
+  let response: Response;
+  try {
+    response = await fetch(base + path, {
+      method, headers: { token, ...(withBody ? { "Content-Type": "application/json" } : {}) },
+      body: withBody ? "{}" : undefined, redirect: "error", signal: AbortSignal.timeout(12_000)
+    });
+  } catch {
+    throw new Error("暂时无法连接课程平台，请检查网络后重试");
+  }
+  if (response.status === 401 || response.status === 403) {
+    throw new ApiError(ErrorCode.UNAUTHORIZED, "登录会话已失效", "");
+  }
   if (!response.ok) throw new Error(`课程平台请求失败（HTTP ${response.status}），请稍后重试`);
-  const payload = parseCourseJson(await response.text()) as { code?: number; data?: T };
-  if (payload?.code === ErrorCode.UNAUTHORIZED) throw new ApiError(ErrorCode.UNAUTHORIZED, "登录会话已失效", "");
+  let payload: { code?: number; data?: T };
+  try {
+    payload = parseCourseJson(await response.text()) as typeof payload;
+  } catch {
+    throw new Error("课程平台返回格式异常，请稍后重试");
+  }
+  if (payload?.code === ErrorCode.UNAUTHORIZED || payload?.code === MBZ_EDU_TOKEN_EXPIRED_CODE) {
+    throw new ApiError(ErrorCode.UNAUTHORIZED, "登录会话已失效", "");
+  }
   if (payload?.code !== 20000 || !payload.data) {
     throw new Error("课程平台查询失败，请稍后重试");
   }
@@ -61,7 +71,8 @@ async function pages(path: (page: number) => string, token: string, withBody = f
 
 export const practiceCatalog = {
   async session(token: string): Promise<string> {
-    const data = await upstream<{ userInfo: Row }>("/educenter/member/getMemberInfo", token);
+    const data = await upstream<{ userInfo: Row | null }>("/educenter/member/getMemberInfo", token);
+    if (data.userInfo === null) throw new ApiError(ErrorCode.UNAUTHORIZED, "登录会话已失效", "");
     return id(data.userInfo?.id);
   },
   async courses(token: string): Promise<PurchasedCourse[]> {

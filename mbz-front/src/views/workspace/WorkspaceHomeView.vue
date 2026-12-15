@@ -1,721 +1,362 @@
-<!--
-  登录后工作台（组长维护）：/home —— 登录后的功能中枢。
-  职责：把「需求里列出的所有功能」以目录形式完整呈现，并给出入口；
-  **不复制各功能页的内容**（不渲染题目、不渲染对话、不画图表）。
--->
 <template>
-  <div class="workspace">
-    <!-- 欢迎条 -->
-    <header class="workspace__hero">
-      <div class="workspace__hero-text">
-        <h1 class="workspace__greeting">{{ greeting }}</h1>
-        <p class="workspace__lead">
-          当前开放的功能都在下面，按能力域展开即可看到每一条需求对应哪个页面。
-        </p>
-      </div>
+  <main class="workspace">
+    <header class="section-heading">
+      <h1 class="page-heading">{{ greeting }}，{{ portal.displayName }}</h1>
+      <span class="date"><Calendar /> {{ today }}</span>
     </header>
-
-    <!-- 推荐课程：来自码帮主学院线上课程列表，只展示不跳转 -->
-    <section class="workspace__section">
-      <div class="workspace__section-head">
-        <h2 class="workspace__section-title">推荐课程</h2>
-        <p class="workspace__section-sub">来自码帮主学院在售课程</p>
-      </div>
-
-      <div v-if="recommendLoading" class="workspace__courses" aria-busy="true">
-        <div v-for="n in RECOMMEND_SKELETON" :key="n" class="workspace__course-skeleton"></div>
-      </div>
-      <p v-else-if="recommendError.length > 0" class="workspace__notice">
-        {{ recommendError }}
-        <router-link class="workspace__notice-link" to="/courses">前往所有课程 →</router-link>
-      </p>
-      <p v-else-if="recommended.length === 0" class="workspace__notice">暂无课程</p>
-      <div v-else class="workspace__courses">
-        <CourseCard v-for="course in recommended" :key="course.id" :course="course" />
-      </div>
-
-      <router-link class="workspace__more" to="/courses">查看全部课程 →</router-link>
+    <section v-if="!portal.token.trim() || expired || analytics.expired" class="sheet empty" role="alert">
+      <p>当前登录状态已失效，请重新登录以读取学习进度。</p>
+      <button class="text-link" @click="loginAgain">重新登录</button>
     </section>
-
-    <!-- 快捷入口：功能页之间的主通道 -->
-    <section class="workspace__section">
-      <div class="workspace__section-head">
-        <h2 class="workspace__section-title">功能入口</h2>
-        <p class="workspace__section-sub">页面之间的跳转统一走应用壳左侧导航，这里是快捷方式</p>
-      </div>
-      <div class="workspace__entries">
-        <button
-          v-for="entry in quickEntries"
-          :key="entry.key"
-          class="workspace-entry"
-          type="button"
-          @click="go(entry.to)"
-        >
-          <span class="workspace-entry__icon">
-            <el-icon><component :is="entry.icon" /></el-icon>
-          </span>
-          <span class="workspace-entry__body">
-            <span class="workspace-entry__title">{{ entry.label }}</span>
-            <span class="workspace-entry__desc">{{ entry.desc }}</span>
-          </span>
-          <span class="workspace-entry__arrow" aria-hidden="true">›</span>
-        </button>
-      </div>
-    </section>
-
-    <!-- 学习闭环：流程说明，不是功能页内容 -->
-    <section class="workspace__section">
-      <div class="workspace__section-head">
-        <h2 class="workspace__section-title">学习闭环</h2>
-        <p class="workspace__section-sub">从选课到学情，每一步都有对应页面承接</p>
-      </div>
-      <ol class="workspace__flow">
-        <li v-for="(step, index) in flowSteps" :key="step.key" class="workspace-flow-step">
-          <span class="workspace-flow-step__index">{{ index + 1 }}</span>
-          <span class="workspace-flow-step__label">{{ step.label }}</span>
-          <span class="workspace-flow-step__page">{{ step.page }}</span>
-        </li>
-      </ol>
-    </section>
-
-    <!-- 需求功能目录：本期全部功能一览（FR 编号 → 页面入口） -->
-    <section class="workspace__section">
-      <div class="workspace__section-head">
-        <h2 class="workspace__section-title">功能目录</h2>
-        <p class="workspace__section-sub">
-          共 {{ coveredFeatureRefs.length }} 条需求功能，按能力域展开，点击条目直达对应页面
-        </p>
-      </div>
-
-      <el-collapse v-model="activeDomains" class="workspace__domains">
-        <el-collapse-item v-for="domain in featureDomains" :key="domain.key" :name="domain.key">
-          <template #title>
-            <div class="workspace-domain__title">
-              <span class="workspace-domain__name">{{ domain.title }}</span>
-              <el-tag size="small" effect="plain" class="workspace-domain__owner">{{ domain.owner }}</el-tag>
-              <span class="workspace-domain__count">{{ domain.items.length }} 项功能</span>
+    <div v-else class="workspace-layout">
+      <div class="column">
+        <section class="resume">
+          <div v-if="loadingTask" class="resume-copy" aria-busy="true" aria-label="正在读取学习进度">
+            <el-skeleton :rows="3" animated />
+          </div>
+          <div v-else class="resume-copy">
+            <span>{{ pending ? '继续作答' : focus ? '建议复习' : primaryCourse ? '开始练习' : '今天学什么？' }}</span>
+            <h2>{{ task.title }}</h2>
+            <p>{{ task.desc }}</p>
+            <router-link class="action" :to="task.to">{{ task.label }}<Right /></router-link>
+            <router-link v-if="pendingPractice && pendingExam" class="text-link" to="/exam?resume=1">继续考试</router-link>
+          </div>
+        </section>
+        <div v-if="pendingError" class="pending-warning" role="status">
+          {{ pending ? '部分未交卷任务暂时无法读取。' : '暂时无法确认是否有未交卷的任务。' }}
+          <button class="text-link" @click="loadPending">重试</button>
+        </div>
+        <section class="sheet panel materials">
+          <header class="section-heading">
+            <h2>我的课程</h2>
+            <router-link class="text-link" to="/my-courses">查看全部 <ArrowRight /></router-link>
+          </header>
+          <el-skeleton v-if="loadingCourses" animated :rows="4" />
+          <div v-else-if="courseError" class="empty">
+            <p>暂时无法读取已购课程</p>
+            <button class="text-link" @click="loadCourses">重试</button>
+            <router-link to="/my-courses" class="text-link">查看我的课程</router-link>
+          </div>
+          <div v-else-if="!myCourses.length" class="empty">
+            <p>还没有已购课程，可以先按方向挑一门。</p>
+            <router-link class="text-link" to="/courses">浏览课程 <Right /></router-link>
+          </div>
+          <article v-for="item in myCourses" v-else :key="item.id" class="course">
+            <CourseArt :title="courseTitle(item)" />
+            <div class="course-copy">
+              <h3>{{ courseTitle(item) }}</h3>
+              <div class="course-actions">
+                <button @click="askAbout(item.title)">问助教</button>
+                <router-link :to="{path: '/exam', query: {course: item.id}}">章节考试</router-link>
+              </div>
             </div>
-          </template>
-
-          <p class="workspace-domain__summary">{{ domain.summary }}</p>
-
-          <ul class="workspace-features">
-            <li v-for="item in domain.items" :key="item.fr" class="workspace-feature">
-              <span class="workspace-feature__fr">{{ item.fr }}</span>
-              <span class="workspace-feature__body">
-                <span class="workspace-feature__title">{{ item.title }}</span>
-                <span class="workspace-feature__desc">{{ item.desc }}</span>
-              </span>
-              <router-link class="workspace-feature__link" :to="item.to">前往</router-link>
-            </li>
-          </ul>
-
-          <router-link class="workspace-domain__entry" :to="domain.to">
-            进入{{ domain.title }} →
+            <router-link class="action action--small action--light" :to="{path: '/practice', query: {course: item.id}}">去练习</router-link>
+          </article>
+        </section>
+        <section class="sheet panel records">
+          <header class="section-heading">
+            <h2>最近作答</h2>
+            <router-link class="text-link" to="/practice?history=1">练习记录 <ArrowRight /></router-link>
+          </header>
+          <el-skeleton v-if="loadingRecords || loadingIdentity" animated :rows="2" />
+          <div v-else-if="identityError" class="empty">
+            <p>暂时无法确认学员身份</p>
+            <button class="text-link" @click="loadProgress">重试</button>
+          </div>
+          <div v-else-if="!recent.length && !recordsError" class="empty">
+            <p>完成练习或考试后，可以在这里回顾每道题。</p>
+            <router-link class="text-link" to="/practice">开始练习 <Right /></router-link>
+          </div>
+          <router-link v-for="item in recent" :key="item.practiceId" class="record"
+            :to="{ path: item.sessionType === 'chapter_exam' ? '/exam' : '/practice', query: { review: item.practiceId } }">
+            <span class="record-icon"><DocumentChecked /></span>
+            <div class="record-content">
+              <h3>{{ item.courseTitle || '课程回顾' }}</h3>
+              <p>{{ item.sessionType === 'chapter_exam' ? '章节考试' : '自主练习' }} · {{ item.questionCount }} 题
+                <template v-if="item.submittedAt"> · {{ new Date(item.submittedAt).toLocaleDateString('zh-CN') }}</template></p>
+            </div>
+            <strong>{{ item.totalScore ?? '—' }} / {{ item.fullScore }}</strong><ArrowRight />
           </router-link>
-        </el-collapse-item>
-      </el-collapse>
-    </section>
-  </div>
+          <div v-if="recordsError && !loadingRecords" class="empty">
+            <p>{{ recent.length ? '部分记录暂时无法读取' : '暂时无法读取学习记录' }}</p>
+            <button class="text-link" @click="loadRecords">重新加载</button>
+          </div>
+        </section>
+      </div>
+      <div class="column">
+        <section class="sheet panel overview">
+          <header class="section-heading">
+            <h2>学习概况</h2>
+            <router-link class="text-link" to="/analytics">学情报告 <ArrowRight /></router-link>
+          </header>
+          <el-skeleton v-if="analytics.loading || loadingIdentity" animated :rows="4" />
+          <template v-else-if="analytics.profile">
+            <div class="insights">
+              <el-progress type="circle" :percentage="accuracy ?? 0" :width="102" :stroke-width="9" color="#0e9180">
+                <strong>{{ accuracy === null ? '—' : accuracy + '%' }}</strong><span>正确率</span>
+              </el-progress>
+              <dl>
+                <div><dt>有效作答</dt><dd>{{ analytics.sample.totalAnswers }} 题</dd></div>
+                <div><dt>答对</dt><dd>{{ analytics.sample.correctAnswers }} 题</dd></div>
+                <div><dt>已购课程</dt><dd>{{ analytics.profile.courseCount }} 门</dd></div>
+              </dl>
+            </div>
+            <div v-if="focus" class="weak">
+              <h3>{{ focus.chapterTitle }}</h3>
+              <p>{{ focus.topics[0] || focus.reason }}</p>
+              <button class="text-link" @click="askAbout(focus.topics[0] || focus.chapterTitle)">让助教讲讲 <Right /></button>
+            </div>
+            <p v-else-if="!analytics.sample.totalAnswers" class="quiet">完成首次作答后，就能查看掌握情况。</p>
+          </template>
+          <div v-else class="empty">
+            <p>{{ analytics.error || identityError ? "暂时无法读取学情" : "还没有学情数据" }}</p>
+            <button v-if="analytics.error || identityError" class="text-link" @click="retryAnalytics">重新加载</button>
+            <router-link class="text-link" to="/analytics">查看报告 <Right /></router-link>
+          </div>
+        </section>
+        <section class="sheet panel tutor">
+          <header><img src="/mark.svg" width="40" height="40" alt="" /><h2>AI 答疑助教</h2></header>
+          <p>遇到不懂的知识点？把问题带给助教。</p>
+          <form @submit.prevent="ask">
+            <textarea v-model="question" rows="3" aria-label="向助教提问" placeholder="例如，Java 里的多态怎么用？" @keydown.ctrl.enter.prevent="ask"></textarea>
+            <button class="action action--small" type="submit">{{ question.trim() ? '带着问题去答疑' : '进入答疑' }}<Right /></button>
+          </form>
+        </section>
+      </div>
+    </div>
+  </main>
 </template>
-
 <script setup lang="ts">
-import { computed, onMounted, ref, type Component } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { Collection, EditPen, Notebook, Reading, Tickets, TrendCharts } from "@element-plus/icons-vue";
-
-import CourseCard from "@/components/courses/CourseCard.vue";
-import { fetchFrontCourseList, type MbzEduCourseItem } from "@/api/mbzEdu";
-import { coveredFeatureRefs, featureDomains } from "@/config/features";
+import { ArrowRight, Calendar, DocumentChecked, Right } from "@element-plus/icons-vue";
+import { fetchMyCourseList, type MbzEduCourseItem } from "@/api/mbzEdu";
+import { practiceApi } from "@/api/practice";
+import { courseTitle } from "@/views/portal/data";
+import CourseArt from "@/components/courses/CourseArt.vue";
 import { usePortalStore } from "@/stores/portal";
+import { useSessionStore } from "@/stores/useSession";
+import { useTeachingStore } from "@/stores/teaching";
+import { isLearningSessionExpired, useAnalyticsStore } from "@/stores/analytics";
+import type { PracticeHistoryItem } from "@/types/practice";
 
-/**
- * 登录后工作台（组长维护，路由 /home）。
- *
- * 页面结构口径：
- * - 定位 = 登录后的**功能中枢**，回答「我能用哪些功能、每条需求在哪个页面」；
- * - 展示顺序：欢迎条 → 功能入口 → 学习闭环 → 功能目录；
- * - 工作台不保留营销客服：快捷入口、功能目录与左侧导航都不含该域，
- *   访客售前咨询只在门户官网右下角浮窗；
- * - 目录来自 config/features.ts（单一数据源），条目带 FR 编号，展示范围内不重不漏；
- * - 边界：这里**只做目录与入口**，不渲染题目、不渲染对话、不画趋势图 ——
- *   这些内容分别归属 /practice、/exam、/chat、/analytics，页面之间不重复。
- * - 横向跳转统一走应用壳左侧导航（config/navigation.ts），本页快捷入口与之同源。
- */
 const router = useRouter();
 const portal = usePortalStore();
-
-const greeting = computed(() =>
-  portal.account.length > 0 ? `${portal.account}，欢迎回来` : "欢迎回来"
-);
-
-interface WorkspaceEntry {
-  key: string;
-  label: string;
-  desc: string;
-  to: string;
-  icon: Component;
-}
-
-const quickEntries: WorkspaceEntry[] = [
-  {
-    key: "all-courses",
-    label: "所有课程",
-    desc: "平台在售课程",
-    to: "/courses",
-    icon: Collection
-  },
-  {
-    key: "my-courses",
-    label: "我的课程",
-    desc: "已购课程",
-    to: "/my-courses",
-    icon: Notebook
-  },
-  {
-    key: "teaching",
-    label: "答疑助教",
-    desc: "课件检索问答，回答可溯源",
-    to: "/chat?tab=teaching",
-    icon: Reading
-  },
-  {
-    key: "practice",
-    label: "自主练习",
-    desc: "选课选视频，出题答题与判分",
-    to: "/practice",
-    icon: EditPen
-  },
-  {
-    key: "exam",
-    label: "章节考试",
-    desc: "固定题量出卷与考试记录",
-    to: "/exam",
-    icon: Tickets
-  },
-  {
-    key: "analytics",
-    label: "学情看板",
-    desc: "画像、掌握度趋势与薄弱点",
-    to: "/analytics",
-    icon: TrendCharts
+const session = useSessionStore();
+const teaching = useTeachingStore();
+const analytics = useAnalyticsStore();
+const now = new Date();
+const today = now.toLocaleDateString("zh-CN", { month: "long", day: "numeric", weekday: "long" });
+const greeting = now.getHours() < 6 ? "夜深了" : now.getHours() < 12 ? "上午好" : now.getHours() < 18 ? "下午好" : "晚上好";
+const myCourses = ref<MbzEduCourseItem[]>([]);
+const loadingCourses = ref(true);
+const loadingRecords = ref(false);
+const loadingIdentity = ref(true);
+const identityError = ref(false);
+const courseError = ref(false);
+const expired = ref(false);
+const loadingPending = ref(false);
+const pendingError = ref(false);
+const recordsError = ref(false);
+const pendingExam = ref(false);
+const pendingPractice = ref(false);
+const recent = ref<PracticeHistoryItem[]>([]);
+const question = ref("");
+const pending = computed(() => pendingPractice.value || pendingExam.value);
+const primaryCourse = computed(() => myCourses.value[0]);
+const focus = computed(() => analytics.weakPoints[0]);
+const loadingTask = computed(() => loadingIdentity.value || loadingPending.value ||
+  (!pending.value && !focus.value && (analytics.loading || loadingCourses.value)));
+const accuracy = computed(() => analytics.profile?.overallAccuracy == null
+  ? null : Math.round(analytics.profile.overallAccuracy * 100));
+const task = computed(() => {
+  if (pending.value) {
+    const practice = pendingPractice.value;
+    return { title: practice ? "还有一份练习未交卷" : "还有一份考试未交卷",
+      desc: "接着上次的进度，完成剩下的题目。", label: practice ? "继续练习" : "继续考试",
+      to: practice ? "/practice?resume=1" : "/exam?resume=1" };
   }
-];
-
-interface FlowStep {
-  key: string;
-  label: string;
-  page: string;
-}
-
-const flowSteps: FlowStep[] = [
-  { key: "course", label: "选课程与视频", page: "自主练习" },
-  { key: "duration", label: "时长校验 45~120 分钟", page: "自主练习" },
-  { key: "generate", label: "即时出题", page: "自主练习" },
-  { key: "answer", label: "自然作答", page: "自主练习" },
-  { key: "grade", label: "自动判分", page: "自主练习" },
-  { key: "review", label: "逐题回顾", page: "自主练习" },
-  { key: "analytics", label: "学情聚合", page: "学情看板" }
-];
-
-/** 默认展开第一个能力域，其余收起，保证首屏层次清晰 */
-const activeDomains = ref<string[]>([featureDomains[0].key]);
-
-/** 推荐课程：取线上课程列表第一页前 6 门 */
-const RECOMMEND_SIZE = 6;
-
-/** 推荐课程加载中的骨架卡片数量 */
-const RECOMMEND_SKELETON = 3;
-
-const recommended = ref<MbzEduCourseItem[]>([]);
-const recommendLoading = ref<boolean>(true);
-const recommendError = ref<string>("");
-
-/**
- * 拉取推荐课程。首页只做「展示 + 入口」，接口失败不阻断工作台：
- * 退化成一行提示 + 「前往所有课程」入口。
- */
-async function loadRecommended(): Promise<void> {
-  recommendLoading.value = true;
-  recommendError.value = "";
-  try {
-    const result = await fetchFrontCourseList(1, RECOMMEND_SIZE);
-    recommended.value = result.items;
-  } catch {
-    recommended.value = [];
-    recommendError.value = "推荐课程加载失败";
-  } finally {
-    recommendLoading.value = false;
-  }
-}
-
-onMounted(() => {
-  void loadRecommended();
+  if (focus.value) return { title: focus.value.chapterTitle, desc: "累计答对 " + focus.value.correctCount + " / " + focus.value.answerCount + " 题，看看哪些知识点还需要巩固。", label: "查看复习建议", to: "/analytics" };
+  if (primaryCourse.value) return { title: courseTitle(primaryCourse.value), desc: "从学过的章节里选几个知识点，趁热练习。", label: "选择知识点", to: { path: "/practice", query: { course: primaryCourse.value.id } } };
+  return { title: "从感兴趣的课程开始", desc: "挑选适合你的方向，和 AI 助教一起学。", label: "探索课程", to: "/courses" };
 });
-
-function go(to: string): void {
-  void router.push(to);
+function loginAgain() {
+  portal.logout();
+  void router.replace({ path: "/login", query: { redirect: "/home" } });
 }
+
+// 账号改变时，旧请求既不能写入数据，也不能结束当前账号的加载状态。
+let revision = 0;
+async function loadCourses() {
+  const current = revision;
+  loadingCourses.value = true;
+  courseError.value = false;
+  try {
+    const result = await fetchMyCourseList(1, 3, portal.token);
+    if (current === revision) myCourses.value = result.items.slice(0, 3);
+  } catch (error) {
+    if (current !== revision) return;
+    if (isLearningSessionExpired(error)) expired.value = true;
+    courseError.value = true;
+  } finally {
+    if (current === revision) loadingCourses.value = false;
+  }
+}
+
+async function loadProgress() {
+  const current = revision;
+  loadingIdentity.value = true;
+  identityError.value = false;
+  try {
+    const id = await session.ensureStudent();
+    if (current !== revision) return;
+    void analytics.load(id, portal.token);
+    void loadPending();
+    void loadRecords();
+  } catch (error) {
+    if (current !== revision) return;
+    if (isLearningSessionExpired(error)) expired.value = true;
+    identityError.value = true;
+  } finally {
+    if (current === revision) loadingIdentity.value = false;
+  }
+}
+
+function retryAnalytics() {
+  if (!session.studentId) void loadProgress();
+  else void analytics.load(session.studentId, portal.token);
+}
+
+function failed(results: PromiseSettledResult<unknown>[]) {
+  const errors = results.filter(result => result.status === "rejected");
+  if (errors.some(result => isLearningSessionExpired(result.reason))) expired.value = true;
+  return errors.length > 0;
+}
+
+async function loadPending() {
+  const current = revision;
+  loadingPending.value = true;
+  pendingError.value = false;
+  const results = await Promise.allSettled([
+    practiceApi.pending(session.studentId, "practice", portal.token),
+    practiceApi.pending(session.studentId, "chapter_exam", portal.token)
+  ]);
+  if (current !== revision) return;
+  const [practice, exam] = results;
+  pendingPractice.value = practice.status === "fulfilled" && practice.value.hasPending;
+  pendingExam.value = exam.status === "fulfilled" && exam.value.hasPending;
+  pendingError.value = failed(results);
+  loadingPending.value = false;
+}
+
+async function loadRecords() {
+  const current = revision;
+  loadingRecords.value = true;
+  recordsError.value = false;
+  const results = await Promise.allSettled([
+    practiceApi.history(session.studentId, "practice", 1, portal.token),
+    practiceApi.history(session.studentId, "chapter_exam", 1, portal.token)
+  ]);
+  if (current !== revision) return;
+  recordsError.value = failed(results);
+  recent.value = results.flatMap(result => result.status === "fulfilled" ? result.value.items : [])
+    .sort((a, b) => (b.submittedAt ?? "").localeCompare(a.submittedAt ?? "")).slice(0, 4);
+  loadingRecords.value = false;
+}
+function askAbout(topic: string) {
+  question.value = "请用一个具体的例子讲讲「" + topic + "」的核心知识点。";
+  ask();
+}
+function ask() {
+  if (question.value.trim()) teaching.prepare(question.value.trim(), "返回学习首页", "/home");
+  void router.push("/chat?tab=teaching");
+}
+watch([() => portal.account, () => portal.token], () => {
+  revision++;
+  myCourses.value = [];
+  recent.value = [];
+  question.value = "";
+  pendingPractice.value = pendingExam.value = false;
+  loadingPending.value = loadingRecords.value = false;
+  pendingError.value = recordsError.value = expired.value = false;
+  if (!portal.token.trim()) return;
+  void loadCourses();
+  void loadProgress();
+}, { immediate: true });
+onBeforeUnmount(() => { revision++; });
 </script>
-
 <style scoped>
-.workspace {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: var(--space-6) var(--space-5) var(--space-12);
+.workspace-layout { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(310px, 1fr); align-items: start; gap: 22px; margin-top: 26px; }
+.column { display: grid; gap: 22px; min-width: 0; grid-template-columns: minmax(0,1fr); }
+.date, .tutor header, .course, .record, .course-actions, .insights { display: flex; align-items: center; gap: 10px; }
+.date { color: var(--ink-3); font-size: 14px; white-space: nowrap; }
+.date svg, .record > svg { width: 17px; }
+.page-heading { overflow-wrap: anywhere; }
+.resume { min-height: 211px; border-radius: 18px; padding: 27px; position: relative; isolation: isolate; overflow: hidden; background: #d9f6ef; }
+.resume::before { content: ""; position: absolute; inset: 0; z-index: -1; background: url('/images/study/hero.webp') right bottom / 91% auto no-repeat; mask-image: linear-gradient(to right,transparent 42%,black 65%); }
+.resume-copy { width: 60%; }
+.resume-copy[aria-busy] { padding-top: 12px; --el-skeleton-color: #cbece5; --el-skeleton-to-color: #e7fcf6; }
+.resume-copy > span { font-size: 13px; font-weight: 650; color: var(--brand-dark); }
+.resume h2 { font-size: clamp(20px, 1.9vw, 27px); margin: 10px 0; overflow-wrap: anywhere; }
+.resume p { font-size: 14px; color: var(--ink-2); margin-bottom: 21px; }
+.resume .text-link { margin-left: 12px; }
+.pending-warning { margin-top: -8px; color: var(--ink-2); font-size: 14px; }
+.panel { padding: 23px; }
+.panel h2 { font-size: 18px; }
+.panel .section-heading { margin-bottom: 12px; }
+.panel .section-heading a { font-size: 13px; }
+.course, .record { gap: 16px; padding-block: 16px; border-bottom: 1px solid var(--border-soft); }
+.course:last-child, .record:last-child { border: 0; padding-bottom: 0; }
+.course-art { width: 112px; border-radius: 9px; flex-shrink: 0; }
+.course-copy, .record-content { flex: 1; min-width: 0; }
+.course h3, .record h3 { font-size: 15px; overflow-wrap: anywhere; }
+.course-actions { margin-top: 8px; gap: 14px; color: var(--link); font-size: 13px; }
+.course-actions button:hover { text-decoration: underline; }
+.record { color: var(--ink); font-size: 14px; }
+.record:hover { color: var(--brand); }
+.record p, .quiet { color: var(--ink-3); font-size: 13px; margin-top: 5px; }
+.record-icon { width: 38px; height: 38px; border-radius: 10px; background: var(--tint); color: var(--brand); display: grid; place-items: center; }
+.record-icon svg { width: 21px; }
+.empty { text-align: center; color: var(--ink-3); padding-block: 25px; font-size: 14px; }
+.empty .text-link { margin: 12px 6px 0; }
+.insights { padding: 14px 0 6px; gap: 22px; }
+.insights strong { display: block; color: var(--ink); font-size: 21px; margin-bottom: 7px; }
+.insights span { font-size: 12px; color: var(--ink-3); }
+dl { flex: 1; display: grid; gap: 11px; margin: 0; }
+dl div { display: flex; justify-content: space-between; font-size: 14px; }
+dt { color: var(--ink-3); }
+dd { margin: 0; font-weight: 650; }
+.weak { margin-top: 18px; padding: 14px; background: #fff7e3; border-radius: 12px; }
+.weak h3 { font-size: 15px; }
+.weak p, .tutor p { font-size: 14px; color: var(--ink-2); margin: 8px 0 12px; }
+.tutor form { display: flex; flex-direction: column; padding: 10px; align-items: flex-end; gap: 10px; border: 1px solid var(--border); border-radius: 14px; }
+.tutor form:focus-within { border-color: var(--brand); box-shadow: var(--focus-ring); }
+textarea { width: 100%; padding: 4px; font-size: 14px; resize: none; border: none; outline: none; }
+@media (max-width: 1180px) {
+  .workspace-layout { grid-template-columns: minmax(0,1fr) 290px; gap: 16px; }
+  .panel { padding: 18px; }
+  .course-art { width: 80px; }
+  .course { gap: 10px; }
+  .resume { padding: 22px; }
+  .resume::before { background-size: auto 72%; background-position: 85% bottom; }
 }
-
-/* ---------- 欢迎条 ---------- */
-.workspace__hero {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-6);
-  min-height: 168px;
-  padding: var(--space-8) var(--space-8) var(--space-8) 36px;
-  margin-bottom: var(--space-8);
-  background-color: var(--surface);
-  background-image: var(--scrim-hero), url("/images/workspace-hero.jpg");
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-panel);
-  box-shadow: var(--shadow-card);
+@media (max-width: 999px) {
+  .workspace-layout { display: flex; flex-direction: column; }
+  .column { width: 100%; gap: 16px; }
+  .resume::before { background-size: auto 100%; background-position: right bottom; }
 }
-
-.workspace__hero-text {
-  min-width: 0;
-}
-
-.workspace__greeting {
-  margin: 0 0 var(--space-3);
-  font-size: 30px;
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-  color: var(--ink);
-}
-
-.workspace__lead {
-  margin: 0;
-  max-width: 560px;
-  font-size: 15px;
-  line-height: 1.6;
-  color: var(--ink-2);
-}
-
-/* ---------- 区块 ---------- */
-.workspace__section {
-  margin-bottom: var(--space-10);
-}
-
-.workspace__section:last-child {
-  margin-bottom: 0;
-}
-
-.workspace__section-head {
-  margin-bottom: var(--space-4);
-}
-
-.workspace__section-title {
-  margin: 0 0 var(--space-1);
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.012em;
-  color: var(--ink);
-}
-
-.workspace__section-sub {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--ink-3);
-}
-
-/* ---------- 功能入口 ---------- */
-.workspace__entries {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 14px;
-}
-
-.workspace-entry {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-height: 76px;
-  padding: var(--space-4) 18px;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color var(--duration-base) ease,
-    box-shadow var(--duration-base) ease, transform var(--duration-base) var(--ease-out);
-}
-
-.workspace-entry:hover {
-  border-color: var(--border);
-  box-shadow: var(--shadow-card);
-}
-
-@media (hover: hover) {
-  .workspace-entry:hover {
-    transform: translateY(-2px);
-  }
-}
-
-.workspace-entry:active {
-  transform: translateY(0);
-}
-
-.workspace-entry:focus-visible {
-  outline: var(--focus-outline);
-  outline-offset: 2px;
-}
-
-.workspace-entry__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-  border-radius: var(--radius-control);
-  background: var(--surface-2);
-  color: var(--ink-2);
-  font-size: 18px;
-  transition: background-color var(--duration-base) ease, color var(--duration-base) ease;
-}
-
-.workspace-entry:hover .workspace-entry__icon {
-  background: var(--blue-soft);
-  color: var(--link);
-}
-
-.workspace-entry__body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.workspace-entry__title {
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--ink);
-}
-
-.workspace-entry__desc {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--ink-3);
-}
-
-.workspace-entry__arrow {
-  flex-shrink: 0;
-  color: var(--ink-3);
-  font-size: 18px;
-  line-height: 1;
-  transition: color var(--duration-base) ease, transform var(--duration-base) var(--ease-out);
-}
-
-.workspace-entry:hover .workspace-entry__arrow {
-  color: var(--link);
-  transform: translateX(2px);
-}
-
-/* ---------- 推荐课程 ---------- */
-.workspace__courses {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: var(--space-5);
-}
-
-.workspace__course-skeleton {
-  height: 280px;
-  border-radius: var(--radius-card);
-  background: var(--surface-3);
-}
-
-.workspace__notice {
-  margin: 0;
-  padding: var(--space-5);
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  font-size: 14px;
-  line-height: 1.6;
-  color: var(--ink-2);
-}
-
-.workspace__notice-link {
-  margin-left: var(--space-2);
-  color: var(--link);
-}
-
-.workspace__more {
-  display: inline-flex;
-  align-items: center;
-  margin-top: var(--space-4);
-  padding: 6px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  font-size: 14px;
-  color: var(--link);
-  transition: border-color var(--duration-fast) ease, background-color var(--duration-fast) ease;
-}
-
-.workspace__more:hover {
-  border-color: var(--blue);
-  background: var(--blue-soft);
-  color: var(--blue-hover);
-}
-
-/* ---------- 学习闭环 ---------- */
-.workspace__flow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.workspace-flow-step {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 7px 14px 7px 7px;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  font-size: 13px;
-  color: var(--ink);
-}
-
-.workspace-flow-step__index {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: var(--blue-soft);
-  color: var(--link);
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.workspace-flow-step__label {
-  white-space: nowrap;
-}
-
-.workspace-flow-step__page {
-  padding-left: var(--space-2);
-  border-left: 1px solid var(--border-soft);
-  font-size: 12px;
-  color: var(--ink-3);
-  white-space: nowrap;
-}
-
-/* ---------- 功能目录 ---------- */
-.workspace__domains {
-  background: var(--surface);
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
-}
-
-.workspace__domains :deep(.el-collapse-item__header) {
-  height: 58px;
-  padding: 0 var(--space-5);
-  font-size: 15px;
-  line-height: 1.4;
-}
-
-.workspace__domains :deep(.el-collapse-item__header:hover) {
-  background: var(--surface-2);
-}
-
-.workspace__domains :deep(.el-collapse-item__wrap) {
-  padding: 0 var(--space-5) var(--space-5);
-}
-
-.workspace__domains :deep(.el-collapse-item:last-child .el-collapse-item__header),
-.workspace__domains :deep(.el-collapse-item:last-child .el-collapse-item__wrap) {
-  border-bottom: none;
-}
-
-.workspace-domain__title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-width: 0;
-  padding-right: var(--space-2);
-}
-
-.workspace-domain__name {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.workspace-domain__count {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--ink-3);
-  white-space: nowrap;
-}
-
-.workspace-domain__summary {
-  margin: 0 0 var(--space-3);
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--ink-2);
-}
-
-.workspace-features {
-  margin: 0 0 var(--space-3);
-  padding: 0;
-  list-style: none;
-}
-
-.workspace-feature {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: 11px var(--space-2);
-  margin: 0 calc(var(--space-2) * -1);
-  border-bottom: 1px solid var(--border-soft);
-  border-radius: var(--radius-control);
-  transition: background-color var(--duration-fast) ease;
-}
-
-.workspace-feature:hover {
-  background: var(--surface-2);
-}
-
-.workspace-feature:last-child {
-  border-bottom: none;
-}
-
-.workspace-feature__fr {
-  flex-shrink: 0;
-  min-width: 64px;
-  padding: 3px var(--space-2);
-  border-radius: var(--radius-tag);
-  background: var(--surface-2);
-  color: var(--ink-2);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.workspace-feature:hover .workspace-feature__fr {
-  background: var(--surface);
-}
-
-.workspace-feature__body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.workspace-feature__title {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--ink);
-}
-
-.workspace-feature__desc {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--ink-3);
-}
-
-.workspace-feature__link {
-  flex-shrink: 0;
-  padding: 4px 12px;
-  border-radius: var(--radius-pill);
-  font-size: 13px;
-  color: var(--link);
-  text-decoration: none;
-  transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease;
-}
-
-.workspace-feature__link:hover {
-  background: var(--blue-soft);
-  color: var(--blue-hover);
-}
-
-.workspace-domain__entry {
-  display: inline-flex;
-  align-items: center;
-  margin-top: var(--space-1);
-  padding: 6px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  font-size: 14px;
-  color: var(--link);
-  text-decoration: none;
-  transition: border-color var(--duration-fast) ease, background-color var(--duration-fast) ease;
-}
-
-.workspace-domain__entry:hover {
-  border-color: var(--blue);
-  background: var(--blue-soft);
-  color: var(--blue-hover);
-}
-
-/* ---------- 窄屏 ---------- */
-@media (max-width: 640px) {
-  .workspace {
-    padding: var(--space-4) var(--space-3) var(--space-8);
-  }
-
-  .workspace__hero {
-    min-height: 0;
-    padding: var(--space-5);
-    margin-bottom: var(--space-6);
-  }
-
-  .workspace__greeting {
-    font-size: 24px;
-  }
-
-  .workspace__section {
-    margin-bottom: var(--space-8);
-  }
-
-  .workspace__entries {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .workspace__domains :deep(.el-collapse-item__header) {
-    height: 52px;
-    padding: 0 var(--space-4);
-  }
-
-  .workspace__domains :deep(.el-collapse-item__wrap) {
-    padding: 0 var(--space-4) var(--space-4);
-  }
-
-  .workspace-feature {
-    align-items: flex-start;
-  }
-
-  .workspace-flow-step__label {
-    white-space: normal;
-  }
+@media (max-width: 600px) {
+  .date, .record-icon { display: none; }
+  .workspace-layout { margin-top: 16px; }
+  .resume::before { background-size: auto 56%; background-position: 86% bottom; mask-image: linear-gradient(to right, transparent 51%, black 70%); }
+  .resume-copy { width: 80%; }
+  .resume p { max-width: 67%; }
+  .resume .text-link { display: flex; width: fit-content; margin: 10px 0 0 4px; }
+  .course { flex-wrap: wrap; }
+  .course-actions { gap: 8px; flex-wrap: wrap; }
+  .course-art { width: 66px; }
+  .course > a { font-size: 13px; padding-inline: 10px; }
+  .record { gap: 8px; }
+  .record strong { font-size: 12px; white-space: nowrap; }
 }
 </style>

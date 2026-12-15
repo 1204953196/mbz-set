@@ -8,6 +8,7 @@ import appRouter from "@/router";
 import ChatPage from "@/views/chat/ChatPage.vue";
 import PortalHomeView from "@/views/portal/PortalHomeView.vue";
 import PortalLayout from "@/layouts/PortalLayout.vue";
+import { courses, paths, searchCourses } from "@/views/portal/data";
 import { resetConsultPanel } from "@/components/portal/consultPanel";
 import { usePortalStore } from "@/stores/portal";
 import {
@@ -29,7 +30,12 @@ vi.mock("@/api/mbzEdu", async (importOriginal) => {
     ...actual,
     fetchFrontCourseList: vi
       .fn()
-      .mockResolvedValue({ current: 1, size: 5, total: 0, pages: 0, items: [] })
+      .mockImplementation(async (_page: number, size: number) => {
+        const items = courses.slice(0, size).map(course => actual.readCourseItem({
+          id: course.id, title: course.name, duration: (course.minutes ?? 0) * 60
+        }));
+        return { current: 1, size, total: courses.length, pages: Math.ceil(courses.length / size), items };
+      })
   };
 });
 
@@ -230,7 +236,7 @@ describe("门户官网首页与顶栏导航", () => {
     await flushPromises();
 
     const labels = wrapper.findAll(".portal-nav__item").map((item) => item.text());
-    expect(labels).toEqual(["首页", "平台能力", "热门课程"]);
+    expect(labels).toEqual(["首页", "课程中心", "学习路线", "常见问题"]);
     expect(labels).not.toContain("在线咨询");
   });
 
@@ -241,9 +247,8 @@ describe("门户官网首页与顶栏导航", () => {
     const footer = wrapper.find(".portal-footer");
     expect(footer.text()).not.toContain("在线咨询");
     expect(footer.text()).not.toContain("登录后工作台");
-    expect(footer.findAll(".portal-footer__col")).toHaveLength(2);
+    expect(footer.findAll("a").map(link => link.attributes("href"))).toEqual(["/#courses", "/#capabilities", "/#faq"]);
 
-    // 进入应用区只剩右上角账号区这一个入口
     expect(wrapper.find(".portal-account").text()).toContain("登录");
   });
 
@@ -254,7 +259,7 @@ describe("门户官网首页与顶栏导航", () => {
 
     const entries = [
       wrapper.find(".portal-hero__actions button"),
-      wrapper.find(".portal-courses__consult"),
+      wrapper.find(".course-card__btn"),
       wrapper.find(".portal-cta__actions button")
     ];
     for (const entry of entries) {
@@ -277,21 +282,19 @@ describe("门户官网首页与顶栏导航", () => {
     expect(wrapper.findAll(".service-panel")).toHaveLength(1);
   });
 
-  it("营销能力卡的行动点打开咨询助手，不把访客带进应用壳", async () => {
+  it("从学习路线咨询，预填方向但不发送，不把访客带进应用壳", async () => {
     const { wrapper, router } = await mountPortal();
     await flushPromises();
     expect(panelShown(wrapper)).toBe(false);
 
-    const salesCard = wrapper
-      .findAll(".capability-card")
-      .find((card) => card.text().includes("智能营销客服"));
-    expect(salesCard).toBeDefined();
-
-    const action = salesCard!.find(".capability-card__link");
+    expect(wrapper.find(".capability-card").exists()).toBe(false);
+    const action = wrapper.find(".route-content .text-link");
     expect(action.element.tagName).toBe("BUTTON");
 
     await action.trigger("click");
     await flushPromises();
+    expect(wrapper.get("textarea").element.value).toContain("前端开发");
+    expect(wrapper.find(".chat-window__item").exists()).toBe(false);
     expect(panelShown(wrapper)).toBe(true);
     expect(router.currentRoute.value.path).toBe("/");
   });
@@ -303,20 +306,60 @@ describe("门户官网首页与顶栏导航", () => {
     expect(wrapper.find(".portal-hero").exists()).toBe(true);
     expect(wrapper.find("#capabilities").exists()).toBe(true);
     expect(wrapper.find("#courses").exists()).toBe(true);
-    expect(wrapper.find("#teachers").exists()).toBe(true);
+    expect(wrapper.find("#faq").exists()).toBe(true);
 
     // 已移除的首页板块：学习进度与资料库归功能页
     expect(wrapper.find("#learning").exists()).toBe(false);
     expect(wrapper.find("#library").exists()).toBe(false);
   });
 
-  it("未登录与登录看到的官网内容一致（登录只改变账号区）", async () => {
+  it("登录后首页提供返回学习中心的入口", async () => {
     const { wrapper } = await mountPortal();
     usePortalStore().login("admin");
     await flushPromises();
 
     expect(wrapper.find("#capabilities").exists()).toBe(true);
     expect(wrapper.find(".portal-account__user").text()).toBe("admin");
-    expect(wrapper.find(".portal-account__link").text()).toContain("进入工作台");
+    expect(wrapper.find(".portal-account__link").text()).toContain("学习中心");
+  });
+
+  it("课程目录中的每一步路线都指向有效课程，支持常用拼写和岗位名", () => {
+    expect(new Set(courses.map(item => item.id)).size).toBe(courses.length);
+    expect(courses.every(item => typeof item.id === "string")).toBe(true);
+    for (const path of paths) expect(path.courses.map(item => item.title)).toEqual(path.steps);
+    expect(searchCourses("Vue JS")[0].title).toBe("Vue.js 深度讲解");
+    expect(searchCourses("大模型算法开发岗")).toHaveLength(4);
+  });
+
+  it("接口简介也命中关键词时，直接匹配课程名的结果优先", () => {
+    const project = { ...courses[0], title: "微服务项目", name: "分布式项目", summary: "包含 VueJS 实战" };
+    const vue = courses.find(course => course.title === "Vue.js 深度讲解")!;
+    expect(searchCourses("VueJS", "", [project, vue])).toEqual([vue, project]);
+  });
+
+  it("方向筛选、展开目录、搜索和清除都能在官网完成", async () => {
+    const { wrapper, router } = await mountPortal();
+    await flushPromises();
+    expect(wrapper.findAll(".course-card")).toHaveLength(5);
+    await wrapper.get('.categories [aria-label="后端开发"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.findAll(".course-card")).toHaveLength(4);
+    expect(wrapper.findAll(".course-card").every(card => card.text().includes("后端开发"))).toBe(true);
+    await wrapper.get(".more-courses").trigger("click");
+    await flushPromises();
+    expect(wrapper.findAll(".course-card")).toHaveLength(12);
+    await wrapper.get(".finder input").setValue("VueJS");
+    await wrapper.get(".finder").trigger("submit");
+    await flushPromises();
+    expect(router.currentRoute.value.query.q).toBe("VueJS");
+    expect(wrapper.get(".course-card h3").text()).toBe("Vue.js 深度讲解");
+    await wrapper.get(".course-card__btn").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("textarea").element.value).toContain("《VueJS深度讲解》");
+    await wrapper.get(".more-courses").trigger("click");
+    await flushPromises();
+    expect(wrapper.findAll(".course-card")).toHaveLength(5);
+    expect(wrapper.find(".query").exists()).toBe(false);
+    wrapper.unmount();
   });
 });

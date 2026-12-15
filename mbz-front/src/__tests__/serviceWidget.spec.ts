@@ -162,7 +162,7 @@ describe("ServiceWidget（门户营销助手）", () => {
     expect(wrapper.findAll(".chat-window__item--user")).toHaveLength(1);
   });
 
-  it("关闭后重开保留对话，新对话清空消息流", async () => {
+  it("收起后重开保留对话，新对话清空消息流", async () => {
     postMock.mockResolvedValue(reply("推荐 Go 后端开发实战"));
     const { wrapper } = await mountWidget();
     await wrapper.find(".service-entry").trigger("click");
@@ -178,5 +178,179 @@ describe("ServiceWidget（门户营销助手）", () => {
 
     await wrapper.find(".service-panel__head .service-panel__link").trigger("click");
     expect(wrapper.findAll(".chat-window__item")).toHaveLength(0);
+  });
+
+  it.each(["resolve", "reject"])("新对话隔离尚未结束的旧请求，旧请求 %s", async outcome => {
+    let finish!: () => void;
+    postMock.mockImplementationOnce(() => new Promise((resolve, reject) => {
+      finish = () => outcome === "resolve" ? resolve(reply("上一轮回复")) : reject(new Error("timeout"));
+    })).mockResolvedValue(reply("这轮回复"));
+    const { wrapper } = await mountWidget();
+    openConsultPanel("关于第一门课");
+    await flushPromises();
+    await wrapper.get(".chat-window__input button").trigger("click");
+    await wrapper.get(".service-panel__head .service-panel__link").trigger("click");
+    await wrapper.get("textarea").setValue("新的问题");
+    await wrapper.get(".chat-window__input button").trigger("click");
+    await flushPromises();
+    finish();
+    await flushPromises();
+    expect(wrapper.text()).toContain("这轮回复");
+    expect(wrapper.text()).not.toContain("上一轮回复");
+    expect(wrapper.find(".service-panel__note--error").exists()).toBe(false);
+    expect(postMock.mock.calls[0][1].conversationId).not.toBe(postMock.mock.calls[1][1].conversationId);
+    wrapper.unmount();
+  });
+
+  it("同轮复用会话，结束咨询后清空消息、草稿和会话标识", async () => {
+    const { wrapper } = await mountWidget();
+    postMock.mockResolvedValue(reply("收到"));
+    openConsultPanel();
+    await flushPromises();
+    async function send(text: string) {
+      await wrapper.get("textarea").setValue(text);
+      await wrapper.get(".chat-window__input button").trigger("click");
+      await flushPromises();
+    }
+    await send("后端方向");
+    await send("Java");
+    await wrapper.get("textarea").setValue("未发出");
+    await wrapper.get('[aria-label="结束咨询"]').trigger("click");
+    expect(panelShown(wrapper)).toBe(false);
+    openConsultPanel();
+    await flushPromises();
+    expect(wrapper.get("textarea").element.value).toBe("");
+    expect(wrapper.find(".chat-window__item").exists()).toBe(false);
+    await send("从头开始");
+    const ids = postMock.mock.calls.map(([,payload]) => payload.conversationId);
+    expect(ids[0]).toBe(ids[1]);
+    expect(ids[1]).not.toBe(ids[2]);
+    wrapper.unmount();
+  });
+
+  it("展示可选方向和全部推荐课，意向可带入预约，未确认不提交", async () => {
+    const { wrapper } = await mountWidget();
+    const courses = [1, 2, 3, 4].map(i => ({ courseId: String(i), courseName: "课程" + i, intro: "介绍" + i }));
+    postMock.mockResolvedValueOnce(reply("人工智能方向有大模型算法开发岗和大模型应用开发岗"))
+      .mockResolvedValueOnce({ ...reply("这些课适合你"), courses });
+    openConsultPanel("人工智能");
+    await flushPromises();
+    expect(postMock).not.toHaveBeenCalled();
+    await wrapper.get(".chat-window__input button").trigger("click");
+    await flushPromises();
+    await wrapper.findAll(".directions button").find(button => button.text() === "大模型算法开发岗")!.trigger("click");
+    await flushPromises();
+    expect(wrapper.findAll(".options details")).toHaveLength(4);
+    const last = wrapper.findAll(".options details")[3];
+    expect(last.text()).toContain("介绍4");
+    await last.findAll("button").find(button => button.text() === "预约咨询")!.trigger("click");
+    expect(wrapper.get("select").element.value).toBe("课程4");
+    await wrapper.get('input[type="tel"]').setValue("13800000000");
+    await wrapper.get(".reservation").trigger("submit");
+    expect(postMock).toHaveBeenCalledTimes(2);
+    wrapper.unmount();
+  });
+
+  it("预约失败后保留用户改选的意向，重新填写时仍需明确同意", async () => {
+    const { wrapper } = await mountWidget();
+    postMock.mockRejectedValueOnce(new Error("offline"));
+    openConsultPanel("我想了解《JavaSE 第一部分》");
+    await flushPromises();
+    await wrapper.get(".appointment").trigger("click");
+    await wrapper.get("select").setValue("VueJS深度讲解");
+    await wrapper.get('input[type="tel"]').setValue("13800000000");
+    await wrapper.get('input[type="checkbox"]').setValue(true);
+    await wrapper.get(".reservation").trigger("submit");
+    await flushPromises();
+    expect(postMock.mock.calls[0][1].message).toContain("我想学前端开发。备注：意向课程《VueJS深度讲解》。");
+    await wrapper.get(".appointment").trigger("click");
+    expect(wrapper.get("select").element.value).toBe("VueJS深度讲解");
+    expect(wrapper.get<HTMLInputElement>('input[type="tel"]').element.value).toBe("");
+    expect(wrapper.get<HTMLInputElement>('input[type="checkbox"]').element.checked).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("同一课程重复进入咨询时允许再次预填，不自动触发第二次发送", async () => {
+    const { wrapper } = await mountWidget();
+    const topic = "我想了解《JavaSE 第一部分》";
+    postMock.mockResolvedValue(reply("收到"));
+    openConsultPanel(topic);
+    await flushPromises();
+    await wrapper.get(".chat-window__input button").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("textarea").element.value).toBe("");
+    openConsultPanel(topic);
+    await flushPromises();
+    expect(wrapper.get("textarea").element.value).toBe(topic);
+    expect(postMock).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it("未选课的预约不推测学习方向，发送期间只能提交一次", async () => {
+    const { wrapper } = await mountWidget();
+    let finish!: (value: Record<string, unknown>) => void;
+    postMock.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    openConsultPanel();
+    await flushPromises();
+    await wrapper.get(".appointment").trigger("click");
+    await wrapper.get('input[type="tel"]').setValue("13800000000");
+    await wrapper.get('input[type="checkbox"]').setValue(true);
+    const form = wrapper.get(".reservation");
+    await Promise.all([form.trigger("submit"), form.trigger("submit")]);
+    expect(postMock).toHaveBeenCalledTimes(1);
+    expect(postMock.mock.calls[0][1].message).toBe("我同意老师联系我，电话：13800000000。");
+    finish({ ...reply("暂未能登记联系方式"), leadCaptured: false });
+    await flushPromises();
+    expect(wrapper.find(".booked").exists()).toBe(false);
+    expect(wrapper.get(".appointment").attributes("disabled")).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it("咨询消息的国际区号手机号与微信在展示时脱敏，发送内容不变", async () => {
+    const { wrapper } = await mountWidget();
+    const content = "微信号：sample_user_8，手机号 +8613800000000";
+    postMock.mockResolvedValueOnce(reply(content));
+    openConsultPanel();
+    await flushPromises();
+    await wrapper.get("textarea").setValue(content);
+    await wrapper.get(".chat-window__input button").trigger("click");
+    await flushPromises();
+    expect(postMock.mock.calls[0][1].message).toBe(content);
+    expect(wrapper.text()).not.toMatch(/sample_user_8|13800000000/);
+    expect(wrapper.text()).toContain("微信号：****");
+    expect(wrapper.text()).toContain("138****0000");
+    wrapper.unmount();
+  });
+
+  it("有效手机号和明确同意缺一不可，失败重试不展示原始号码，成功后防止重复提交", async () => {
+    const { wrapper } = await mountWidget();
+    postMock.mockRejectedValueOnce(new Error("network"))
+      .mockResolvedValueOnce({ ...reply("已记录 138 0000 0000"), leadCaptured: true });
+    openConsultPanel("我想了解《JavaSE 第一部分》");
+    await flushPromises();
+    await wrapper.get(".appointment").trigger("click");
+    expect(wrapper.get("select").element.value).toBe("JavaSE 第一部分");
+    const phone = wrapper.get('input[type="tel"]');
+    const confirm = wrapper.get('.reservation button[type="submit"]');
+    await phone.setValue("13800000000");
+    expect(confirm.attributes("disabled")).toBeDefined();
+    await wrapper.get('input[type="checkbox"]').setValue(true);
+    await phone.setValue("1234");
+    expect(confirm.attributes("disabled")).toBeDefined();
+    await phone.setValue("13800000000");
+    expect(confirm.attributes("disabled")).toBeUndefined();
+    await wrapper.get(".reservation").trigger("submit");
+    await flushPromises();
+    expect(postMock.mock.calls[0][1].message).toContain("我同意老师联系我，电话：13800000000");
+    expect(wrapper.text()).toContain("138****0000");
+    expect(wrapper.html()).not.toContain("13800000000");
+    await wrapper.get(".service-panel__note--error button").trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).toContain("已登记联系方式");
+    expect(wrapper.text().match(/138\*{4}0000/g)).toHaveLength(2);
+    expect(wrapper.find(".appointment").exists()).toBe(false);
+    expect(wrapper.findAll(".chat-window__item--user")).toHaveLength(1);
+    expect(postMock.mock.calls[1][1]).toEqual(postMock.mock.calls[0][1]);
+    wrapper.unmount();
   });
 });

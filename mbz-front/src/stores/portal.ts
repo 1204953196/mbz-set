@@ -1,17 +1,4 @@
-/**
- * portal 域 store（组长维护）
- * ------------------------------------------------------------------
- * 只存放门户官网自身的登录态，不承载业务逻辑：
- * - account / isLoggedIn：门户登录态（凭证来自码帮主学院线上账号体系，见 api/mbzEdu.ts）
- * - token：登录后拿到的凭证，供后续调用对方接口时带在 header 上
- *
- * 业务域 store 仍然是 sales / teaching / practice / analytics，
- * 本 store 不替代任何业务域 store。
- *
- * 注：门户官网右下角营销助手有自己的会话状态（在组件内维护），
- * 不放进本 store —— 本 store 只管门户登录态。
- */
-
+import { maskMobile } from "@/utils/privacy";
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 
@@ -46,7 +33,7 @@ export const usePortalStore = defineStore("portal", () => {
    * 旧版本登录曾把「昵称为空」写成空账号名，这类历史会话里只有 token 没有账号名，
    * 直接渲染 portal.account 会显示空白，这里统一兜底。
    */
-  const displayName = computed<string>(() => (account.value.length > 0 ? account.value : "已登录"));
+  const displayName = computed<string>(() => (account.value.length > 0 ? maskMobile(account.value) : "已登录"));
 
   /** 记录登录账号与凭证（校验由登录页调用真实接口完成），并持久化到 sessionStorage */
   function login(name: string, sessionToken = ""): void {

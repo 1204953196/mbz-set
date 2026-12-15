@@ -1,15 +1,26 @@
 /** 学情分析 store：维护画像、趋势、薄弱点和页面三态。 */
 
 import { defineStore } from "pinia";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
+import { isAxiosError } from "axios";
 
+import { usePortalStore } from "@/stores/portal";
 import { analyticsApi } from "@/api/analytics";
+import { ApiError, ErrorCode } from "@/api/http";
+import { isTokenExpired } from "@/api/mbzEdu";
 import type {
   AnalyticsSample,
   MasteryTrendPoint,
   StudentProfile,
   WeakPoint
 } from "@/types";
+
+/** 课程平台用业务码，平台后端可能直接返回 HTTP 401。 */
+export function isLearningSessionExpired(error: unknown): boolean {
+  if (isTokenExpired(error)) return true;
+  if (error instanceof ApiError) return error.code === ErrorCode.UNAUTHORIZED;
+  return isAxiosError(error) && (error.response?.status === 401 || error.response?.data?.code === ErrorCode.UNAUTHORIZED);
+}
 
 const emptySample = (): AnalyticsSample => ({
   totalAnswers: 0,
@@ -26,11 +37,14 @@ export const useAnalyticsStore = defineStore("analytics", () => {
   const loading = ref<boolean>(false);
   const loaded = ref<boolean>(false);
   const error = ref<string>("");
+  const expired = ref(false);
   const profile = ref<StudentProfile | null>(null);
   const sample = ref<AnalyticsSample>(emptySample());
   const trend = ref<MasteryTrendPoint[]>([]);
   const weakPoints = ref<WeakPoint[]>([]);
   let revision = 0;
+  const portal = usePortalStore();
+  watch([() => portal.account, () => portal.token], reset, { flush: "sync" });
 
   /** 是否已经完成过一次请求，用于区分“尚未加载”和“加载后无数据”。 */
   const ready = computed<boolean>(() => loaded.value && !loading.value);
@@ -47,6 +61,7 @@ export const useAnalyticsStore = defineStore("analytics", () => {
     loading.value = false;
     loaded.value = false;
     error.value = "";
+    expired.value = false;
     profile.value = null;
     sample.value = emptySample();
     trend.value = [];
@@ -65,9 +80,16 @@ export const useAnalyticsStore = defineStore("analytics", () => {
     const current = ++revision;
     loading.value = true;
     error.value = "";
+    expired.value = false;
     try {
       const data = await analyticsApi.student(studentId, courseToken);
       if (current !== revision) return;
+      if (!data?.profile || !Array.isArray(data.trend) || !Array.isArray(data.weakPoints)) {
+        throw new Error("学情数据不完整，请稍后重试");
+      }
+      if (data.profile.studentId !== studentId) {
+        throw new ApiError(ErrorCode.UNAUTHORIZED, "学情报告与当前账号不匹配，请重新登录", "");
+      }
       profile.value = data.profile;
       sample.value = data.sample ?? emptySample();
       trend.value = data.trend;
@@ -78,7 +100,13 @@ export const useAnalyticsStore = defineStore("analytics", () => {
       sample.value = emptySample();
       trend.value = [];
       weakPoints.value = [];
-      error.value = reason instanceof Error ? reason.message : "学情数据加载失败";
+      expired.value = isLearningSessionExpired(reason);
+      if (expired.value) {
+        error.value = reason instanceof ApiError ? reason.message : "当前登录状态已失效，请重新登录";
+      } else {
+        error.value = reason instanceof Error && !isAxiosError(reason) && reason.message && reason.message !== "Not Found"
+          ? reason.message : "暂时无法加载学情报告，请稍后重试";
+      }
     } finally {
       if (current === revision) {
         loading.value = false;
@@ -93,6 +121,7 @@ export const useAnalyticsStore = defineStore("analytics", () => {
     ready,
     empty,
     error,
+    expired,
     profile,
     sample,
     trend,

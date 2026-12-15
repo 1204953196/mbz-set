@@ -1,5 +1,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import ElementPlus, { ElCheckboxGroup, ElSelect, ElTabs } from "element-plus";
+import { createMemoryHistory, createRouter, type Router } from "vue-router";
+import { useTeachingStore } from "@/stores/teaching";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -49,7 +51,7 @@ beforeEach(() => {
   });
 });
 
-async function page(mode: "practice" | "chapter_exam") {
+async function page(mode: "practice" | "chapter_exam", router?: Router) {
   const pinia = createPinia();
   setActivePinia(pinia);
   usePortalStore(pinia).login("tester", "test-token");
@@ -57,12 +59,103 @@ async function page(mode: "practice" | "chapter_exam") {
   vi.mocked(practiceCatalog.session).mockResolvedValue("student");
   vi.mocked(practiceCatalog.courses).mockResolvedValue([{ id: "course", title: "测试课程" }]);
   await store.connect();
-  const wrapper = mount(PracticeFlow, { props: { mode }, global: { plugins: [pinia, ElementPlus] } });
+  const wrapper = mount(PracticeFlow, { props: { mode }, global: { plugins: [pinia, ElementPlus, ...(router ? [router] : [])] } });
   await flushPromises();
   return wrapper;
 }
 
 describe("练习与考试", () => {
+  it("误接专用服务返回通用 404 时显示中文说明，换回完整服务可重试", async () => {
+    vi.mocked(practiceApi.available).mockRejectedValueOnce({
+      isAxiosError: true, response: { status: 404, data: { code: 40400, message: "Not Found" } }
+    });
+    const wrapper = await page("practice");
+    expect(document.body.textContent).not.toContain("Not Found");
+    expect(document.body.textContent).toContain("练习服务");
+    await wrapper.get(".waiting button").trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".video-list").text()).toContain("知识点");
+    wrapper.unmount();
+  });
+
+  it("查询未交卷状态失败后允许重查，不能误报没有待办", async () => {
+    vi.mocked(practiceApi.pending).mockRejectedValueOnce(new Error("offline"));
+    const wrapper = await page("practice");
+    const retry = wrapper.findAll("button").find(b => b.text().includes("重查未交卷"));
+    expect(retry).toBeDefined();
+    await retry!.trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".continue").text()).toContain("继续未交卷");
+    wrapper.unmount();
+  });
+
+  it("离开练习后，旧页面的课件加载错误不会在其他路由弹出", async () => {
+    let reject!: (error: Error) => void;
+    vi.mocked(practiceApi.available).mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+    const wrapper = await page("practice");
+    wrapper.unmount();
+    reject(new Error("旧页面素材错误"));
+    await flushPromises();
+    expect(document.body.textContent).not.toContain("旧页面素材错误");
+  });
+
+  it("HTTP 409 的未交卷练习冲突可恢复原卷", async () => {
+    vi.mocked(practiceApi.start).mockRejectedValueOnce({
+      isAxiosError: true, response: { status: 409, data: { code: 40900, message: "存在未交卷的练习" } }
+    });
+    vi.mocked(practiceApi.current).mockResolvedValueOnce({
+      practiceId: "pr_original", studentId: "student", sessionType: "practice", status: "in_progress",
+      courseId: "course", videoIds: [videoId], totalScore: null, fullScore: 100, questions: [question], answers: []
+    });
+    const wrapper = await page("practice");
+    wrapper.getComponent(ElCheckboxGroup).vm.$emit("update:modelValue", [videoId]);
+    await flushPromises();
+    await wrapper.get(".summary .primary-action").trigger("click");
+    await flushPromises();
+    expect(practiceApi.current).toHaveBeenCalledOnce();
+    expect(wrapper.get(".answer-card").text()).toContain("作答 0 / 1 题");
+    wrapper.unmount();
+  });
+
+  it("提交冲突恢复后展示服务端实际保存的答案", async () => {
+    vi.mocked(practiceApi.submit).mockRejectedValueOnce(new ApiError(ErrorCode.CONFLICT, "已提交", "test"));
+    vi.mocked(practiceApi.detail).mockResolvedValueOnce({
+      practiceId: "pr_1", studentId: "student", sessionType: "practice", status: "submitted",
+      videoIds: [videoId], totalScore: 0, fullScore: 100, questions: [question],
+      answers: [{ ...grade, answer: null, score: 0, isCorrect: false, feedback: "未作答" }]
+    });
+    const wrapper = await page("practice");
+    wrapper.getComponent(ElCheckboxGroup).vm.$emit("update:modelValue", [videoId]);
+    await flushPromises();
+    await wrapper.get(".summary .primary-action").trigger("click");
+    await flushPromises();
+    wrapper.getComponent(QuestionRenderer).vm.$emit("update:modelValue", [0]);
+    await flushPromises();
+    await wrapper.get(".questions .primary-action").trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".result-question .result-status").text()).toBe("未作答");
+    wrapper.unmount();
+  });
+
+  it.each([
+    ["/practice", "first"],
+    ["/practice?course=second", "second"]
+  ])("多门已购课程在 %s 只加载目标课件，不自动出卷", async (path, courseId) => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/practice", component: { template: "<div />" } }]
+    });
+    await router.push(path);
+    vi.mocked(practiceCatalog.courses).mockResolvedValueOnce([
+      { id: "first", title: "第一门" }, { id: "second", title: "指定课程" }
+    ]);
+    const wrapper = await page("practice", router);
+    expect(practiceCatalog.materials).toHaveBeenCalledExactlyOnceWith(courseId, "test-token");
+    expect(practiceApi.available).toHaveBeenCalledExactlyOnceWith("student", courseId, "test-token");
+    expect(practiceApi.start).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it("直接复用平台登录的上游会话读取已购课程，不再重复登录", async () => {
     const pinia = createPinia();
     usePortalStore(pinia).login("tester", "course-session");
@@ -291,6 +384,51 @@ describe("练习与考试", () => {
     wrapper.unmount();
   });
 
+  it("历史列表加载失败后即使详情成功，关闭回顾仍然有重试入口", async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/practice", component: { template: "<div />" } }]
+    });
+    await router.push("/practice?review=pr_1");
+    vi.mocked(practiceApi.history)
+      .mockRejectedValueOnce(new Error("加载历史失败"))
+      .mockResolvedValueOnce({ total: 0, page: 1, pageSize: 10, items: [] });
+    vi.mocked(practiceApi.detail).mockResolvedValueOnce({
+      practiceId: "pr_1", sessionType: "practice", status: "submitted",
+      studentId: "student", fullScore: 100, totalScore: 100, videoIds: [videoId],
+      questions: [question], answers: [{ ...grade, answer: [0] }]
+    });
+    const wrapper = await page("practice", router);
+    expect(wrapper.get(".review-score").text()).toContain("100 / 100");
+    await wrapper.get(".review-dialog .el-dialog__headerbtn").trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".records").text()).toContain("记录加载失败");
+    await wrapper.get(".records .el-empty button").trigger("click");
+    await flushPromises();
+    expect(practiceApi.history).toHaveBeenCalledTimes(2);
+    expect(wrapper.get(".records").text()).toContain("暂无已提交记录");
+    wrapper.unmount();
+  });
+
+  it("未交卷的试卷不按错误答案显示在逐题回顾", async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/practice", component: { template: "<div />" } }]
+    });
+    await router.push("/practice?review=pr_unfinished");
+    vi.mocked(practiceApi.history).mockResolvedValueOnce({ total: 0, page: 1, pageSize: 10, items: [] });
+    vi.mocked(practiceApi.detail).mockResolvedValueOnce({
+      practiceId: "pr_unfinished", sessionType: "practice", status: "in_progress",
+      studentId: "student", fullScore: 100, totalScore: null, videoIds: [videoId],
+      questions: [question], answers: []
+    });
+    const wrapper = await page("practice", router);
+    expect(wrapper.find(".review-score").exists()).toBe(false);
+    expect(document.body.textContent).toContain("尚未交卷");
+    expect(wrapper.get(".records").text()).toContain("暂无已提交记录");
+    wrapper.unmount();
+  });
+
   it("本地 admin 进入练习后直接加载测试课程，无需 token 或课程平台请求", async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
@@ -314,4 +452,95 @@ it("继续任务时显示后台错误，不误报没有试卷", async () => {
   expect(document.body.textContent).toContain("本次生成未通过审核");
   expect(practiceApi.start).not.toHaveBeenCalled();
   wrapper.unmount();
+});
+
+describe("学习首页与回顾入口", () => {
+  it("首页直接续答后交卷，返回选课时自动补齐原课程素材", async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/practice", component: { template: "<div />" } }]
+    });
+    await router.push("/practice?resume=1");
+    vi.mocked(practiceApi.current).mockResolvedValueOnce({
+      practiceId: "pr_1", studentId: "student", sessionType: "practice", status: "in_progress",
+      courseId: "course", videoIds: [videoId], totalScore: null, fullScore: 100,
+      questions: [question], answers: []
+    });
+    const wrapper = await page("practice", router);
+    expect(practiceCatalog.materials).not.toHaveBeenCalled();
+    wrapper.getComponent(QuestionRenderer).vm.$emit("update:modelValue", [0]);
+    await flushPromises();
+    await wrapper.get(".questions .primary-action").trigger("click");
+    await flushPromises();
+    await wrapper.get(".back-course").trigger("click");
+    await flushPromises();
+    expect(practiceCatalog.materials).toHaveBeenCalledExactlyOnceWith("course", "test-token");
+    expect(wrapper.get(".video-list").text()).toContain("知识点");
+    wrapper.unmount();
+  });
+
+  it("点击继续练习进入原卷，完成后只把题面带给助教，可精确返回原卷", async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: ["/practice", "/chat"].map(path => ({ path, component: { template: "<div />" } }))
+    });
+    await router.push("/practice?resume=1");
+    vi.mocked(practiceApi.current).mockResolvedValueOnce({
+      practiceId: "pr_1", studentId: "student", sessionType: "practice", status: "in_progress",
+      courseId: "course", videoIds: [videoId], totalScore: null, fullScore: 100,
+      questions: [question], answers: []
+    });
+    const wrapper = await page("practice", router);
+    expect(practiceApi.start).not.toHaveBeenCalled();
+    wrapper.getComponent(QuestionRenderer).vm.$emit("update:modelValue", [0]);
+    await flushPromises();
+    await wrapper.findAll("button").find(button => button.text() === "提交作答")!.trigger("click");
+    await flushPromises();
+    await wrapper.get(".ask-tutor").trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.fullPath).toBe("/chat?tab=teaching");
+    const teaching = useTeachingStore();
+    expect(teaching.draft).toContain("A. 实际选项");
+    expect(teaching.draft).not.toContain("参考解析");
+    expect(router.resolve(teaching.source!.to).fullPath).toBe("/practice?review=pr_1&item=1");
+    wrapper.unmount();
+  });
+
+  it("按试卷编号进入回顾时加载本人的记录和详情，不重复出题", async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/exam", component: { template: "<div />" } }]
+    });
+    await router.push("/exam?review=pr_previous&item=1");
+    vi.mocked(practiceApi.history).mockResolvedValueOnce({ items: [], page: 1, total: 0, pageSize: 10 });
+    vi.mocked(practiceApi.detail).mockResolvedValueOnce({
+      practiceId: "pr_previous", studentId: "student", sessionType: "chapter_exam", status: "submitted",
+      courseId: "course", videoIds: [videoId], totalScore: 100, fullScore: 100,
+      questions: [question], answers: [{ ...grade, answer: [0] }]
+    });
+    const wrapper = await page("chapter_exam", router);
+    await flushPromises();
+    expect(practiceApi.history).toHaveBeenCalledWith("student", "chapter_exam", 1, "test-token");
+    expect(practiceApi.detail).toHaveBeenCalledWith("pr_previous", "student", "test-token");
+    expect(practiceApi.exam).not.toHaveBeenCalled();
+    expect(wrapper.get('[data-review-item="1"]').classes()).toContain("is-active");
+    wrapper.unmount();
+  });
+
+  it("课程链接只预选已购项目，陌生 ID 不请求课件也不创建试卷", async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: "/practice", component: { template: "<div />" } }]
+    });
+    await router.push("/practice?course=other-course");
+    const wrapper = await page("practice", router);
+    expect(document.body.textContent).toContain("没有找到这门已购课程");
+    expect(practiceCatalog.materials).not.toHaveBeenCalled();
+    expect(practiceApi.start).not.toHaveBeenCalled();
+    await wrapper.get(".waiting button").trigger("click");
+    await flushPromises();
+    expect(practiceCatalog.materials).toHaveBeenCalledExactlyOnceWith("course", "test-token");
+    expect(wrapper.get(".video-list").text()).toContain("知识点");
+    wrapper.unmount();
+  });
 });

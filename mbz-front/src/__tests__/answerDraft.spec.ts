@@ -39,7 +39,7 @@ describe("作答草稿边界", () => {
   });
 
   it("浏览器存储满时不阻断交卷", () => {
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("storage full"); });
+    vi.spyOn(Object.getPrototypeOf(sessionStorage), "setItem").mockImplementation(() => { throw new Error("storage full"); });
     expect(saveDraft(key, { essay: "文字" })).toBe(false);
   });
 });

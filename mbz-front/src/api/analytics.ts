@@ -5,11 +5,14 @@
  * 始终以字符串传入，避免雪花 ID 精度丢失。
  */
 
-import { request } from "@/api/http";
-import { parseCourseJson } from "@/api/practiceCatalog";
+import { ApiError, ErrorCode, request } from "@/api/http";
+import { MBZ_EDU_BASE_URL, MBZ_EDU_SUCCESS_CODE, MBZ_EDU_TOKEN_EXPIRED_CODE, readMemberInfo } from "@/api/mbzEdu";
+import { parseCourseJson } from "@/utils/courseJson";
 import type { AnalyticsBoardResponse } from "@/types";
 
-const COURSE_BASE_URL = "https://www.mbz-edu.cn";
+function expiredSession() {
+  return new ApiError(ErrorCode.UNAUTHORIZED, "课程平台登录状态已失效，请重新登录", "");
+}
 
 export const analyticsApi = {
   /**
@@ -25,7 +28,8 @@ export const analyticsApi = {
     return request<AnalyticsBoardResponse>({
       method: "GET",
       url: "/analytics/student/" + encodeURIComponent(studentId),
-      headers: token.trim() ? { token } : undefined
+      headers: token.trim() ? { token } : undefined,
+      silent: true
     });
   },
 
@@ -36,28 +40,27 @@ export const analyticsApi = {
    * parseCourseJson 会保留超出 JS 安全范围的雪花 ID。
    */
   async memberId(token: string): Promise<string> {
-    if (!token.trim()) {
-      throw new Error("课程平台登录凭证为空");
+    if (!token.trim()) throw expiredSession();
+    try {
+      const response = await fetch(MBZ_EDU_BASE_URL + "/educenter/member/getMemberInfo", {
+        headers: { token },
+        signal: AbortSignal.timeout(12_000)
+      });
+      if (response.status === 401 || response.status === 403) throw expiredSession();
+      if (!response.ok) throw new Error();
+      const payload = parseCourseJson(await response.text()) as { code?: number } | null;
+      if (payload?.code === MBZ_EDU_TOKEN_EXPIRED_CODE || payload?.code === ErrorCode.UNAUTHORIZED) {
+        throw expiredSession();
+      }
+      if (payload?.code !== MBZ_EDU_SUCCESS_CODE) throw new Error();
+      // token 过期时上游也可能返回 code=20000，但 userInfo 为 null。
+      const id = readMemberInfo(payload)?.id?.trim();
+      if (!id) throw expiredSession();
+      return id;
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      throw new Error("课程平台暂时不可用，请稍后重试");
     }
-    const response = await fetch(COURSE_BASE_URL + "/educenter/member/getMemberInfo", {
-      headers: { token },
-      signal: AbortSignal.timeout(12_000)
-    });
-    const payload = parseCourseJson(await response.text()) as {
-      code?: number;
-      message?: string;
-      data?: { userInfo?: { id?: string | number } | null };
-    };
-    if (!response.ok || payload.code !== 20000) {
-      throw new Error(payload.message || "课程平台登录状态已失效");
-    }
-    const id = payload.data?.userInfo?.id;
-    // token 过期时对方仍返回 code=20000 + message="成功"，只是 userInfo 为 null；
-    // 这种“成功但没身份”必须单独判定，否则页面会弹出「成功」当错误提示。
-    if (typeof id !== "string" && typeof id !== "number") {
-      throw new Error("课程平台登录状态已失效，请重新登录");
-    }
-    return String(id);
   }
 };
 

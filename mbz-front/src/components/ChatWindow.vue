@@ -17,14 +17,17 @@
           class="chat-window__item"
           :class="`chat-window__item--${message.role}`"
         >
-          <div class="chat-window__bubble">{{ message.content }}</div>
+          <div class="chat-window__bubble">
+            <ChatReply v-if="message.role === 'assistant'" :content="maskMobile(message.content)" />
+            <template v-else>{{ maskMobile(message.content) }}</template>
+          </div>
+          <slot name="after-message" :message="message" />
           <el-collapse v-if="message.sources && message.sources.length > 0" class="chat-window__sources">
-            <el-collapse-item :title="`溯源（${message.sources.length}）`" name="sources">
+            <el-collapse-item :title="`课件出处（${message.sources.length}）`" name="sources">
               <ul>
                 <li v-for="(source, index) in message.sources" :key="`${source.chapterId}-${index}`">
                   <div class="chat-window__source-title">{{ source.headingPath || source.title }}</div>
                   <div class="chat-window__source-text">{{ source.text }}</div>
-                  <div class="chat-window__source-score">相似度 {{ source.score.toFixed(2) }}</div>
                 </li>
               </ul>
             </el-collapse-item>
@@ -35,14 +38,8 @@
       <slot name="status" />
     </div>
     <div class="chat-window__input">
-      <el-input
-        v-model="draft"
-        type="textarea"
-        :autosize="{ minRows: 2, maxRows: 5 }"
-        :placeholder="placeholder"
-        :disabled="disabled || loading"
-        @keydown.ctrl.enter.prevent="handleSend"
-      />
+      <textarea v-model="draft" rows="2" :placeholder="placeholder" aria-label="输入消息"
+        :disabled="disabled || loading" @keydown="onKey"></textarea>
       <el-button
         type="primary"
         :loading="loading"
@@ -54,15 +51,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, watch } from "vue";
 
+import ChatReply from "./ChatReply.vue";
+import { maskMobile } from "@/utils/privacy";
 import type { ChatMessage } from "@/types";
 
 /**
  * ChatWindow 公共组件（组长维护，props 契约已冻结）。
  * 职责：消息流 + 输入框 + 溯源折叠。
  * 营销（组员2）与答疑（组员3）共用本组件，页面不各写一套。
- * 视觉对齐 https://www.apple.com.cn/ ：白底、圆角气泡、发丝线、蓝色强调。
  */
 interface Props {
   messages: ChatMessage[];
@@ -70,6 +68,7 @@ interface Props {
   disabled?: boolean;
   placeholder?: string;
   emptyText?: string;
+  prefill?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -83,7 +82,19 @@ const emit = defineEmits<{
   (event: "send", message: string): void;
 }>();
 
-const draft = ref<string>("");
+const draft = defineModel<string>("draft", { default: "" });
+watch(() => props.prefill, text => {
+  if (text) draft.value = text;
+}, { immediate: true });
+function resetDraft() { draft.value = ""; }
+defineExpose({ resetDraft });
+function onKey(event: KeyboardEvent) {
+  if (!event.isComposing && event.key === "Enter" && !event.shiftKey
+    && (event.ctrlKey || event.metaKey || window.matchMedia?.("(pointer: fine)").matches)) {
+    event.preventDefault();
+    handleSend();
+  }
+}
 
 const canSend = computed(() => !props.disabled && !props.loading && draft.value.trim().length > 0);
 
@@ -102,7 +113,7 @@ function handleSend(): void {
   display: flex;
   flex-direction: column;
   height: 100%;
-  min-height: 320px;
+  min-height: 0;
 }
 
 .chat-window__body {
@@ -149,7 +160,7 @@ function handleSend(): void {
 
 .chat-window__bubble {
   display: inline-block;
-  max-width: 80%;
+  max-width: 92%;
   padding: 11px var(--space-4);
   border-radius: var(--radius-card);
   border-bottom-left-radius: var(--radius-tag);
@@ -207,44 +218,42 @@ function handleSend(): void {
 }
 
 .chat-window__source-text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
   color: var(--ink-2);
   font-size: 13px;
   line-height: 1.6;
-}
-
-.chat-window__source-score {
-  color: var(--ink-3);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
 }
 
 .chat-window__input {
   display: flex;
   gap: 10px;
   align-items: flex-end;
-  padding-top: 14px;
-  border-top: 1px solid var(--border-soft);
+  padding: 8px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: white;
 }
-
-.chat-window__input :deep(.el-textarea) {
+.chat-window__input:focus-within { border-color: var(--brand); box-shadow: var(--focus-ring); }
+.chat-window__input textarea {
   flex: 1;
   min-width: 0;
-}
-
-.chat-window__input :deep(.el-textarea__inner) {
-  border-radius: var(--radius-control);
-  padding: 10px 14px;
-  font-family: inherit;
+  min-height: 56px;
+  field-sizing: content;
+  max-height: 136px;
+  outline: none;
+  border: none;
+  padding: 5px 7px;
   font-size: 15px;
-  line-height: 1.6;
-  /* 去掉原生拖拽角标：输入框高度由组件自己伸缩，拖拽会破坏圆角与对齐 */
+  background: transparent;
+  line-height: 1.55;
   resize: none;
 }
 
 .chat-window__input :deep(.el-button) {
   flex-shrink: 0;
-  height: 40px;
-  padding: 0 var(--space-6);
+  height: 38px;
+  padding: 0 17px;
   font-size: 15px;
 }
 

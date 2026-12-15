@@ -131,24 +131,26 @@ describe("PortalLoginView", () => {
     expect(router.currentRoute.value.path).toBe("/home");
   });
 
-  it("拿不到会员资料时用手机号作为账号名", async () => {
+  it("拿不到会员资料时只保存脱敏手机号", async () => {
     loginMock.mockResolvedValue("token-xyz");
     memberMock.mockResolvedValue(null);
 
     const { wrapper } = await mountLogin();
     await submit(wrapper, "13800000000", "secret");
 
-    expect(usePortalStore().account).toBe("13800000000");
+    expect(usePortalStore().account).toBe("138****0000");
+    expect(JSON.stringify(sessionStorage)).not.toContain("13800000000");
   });
 
-  it("会员昵称为空串时回退到手机号（否则登录成功后又被守卫弹回登录页）", async () => {
+  it("会员昵称为空串时回退到脱敏手机号（否则登录成功后又被守卫弹回登录页）", async () => {
     loginMock.mockResolvedValue("token-xyz");
     memberMock.mockResolvedValue({ nickname: "" });
 
     const { wrapper, router } = await mountLogin();
     await submit(wrapper, "13800000000", "secret");
 
-    expect(usePortalStore().account).toBe("13800000000");
+    expect(usePortalStore().account).toBe("138****0000");
+    expect(JSON.stringify(sessionStorage)).not.toContain("13800000000");
     expect(usePortalStore().isLoggedIn).toBe(true);
     expect(router.currentRoute.value.path).toBe("/home");
   });

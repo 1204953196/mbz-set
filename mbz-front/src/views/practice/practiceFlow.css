@@ -3,7 +3,7 @@
   --action: var(--blue);
   --wash: color-mix(in srgb, var(--accent) 6%, white);
   --line: color-mix(in srgb, var(--accent) 28%, white);
-  --sky: #e5f3ff;
+  --sky: #dff5ef;
   --pad: clamp(14px, 1.2vw, 18px);
   --gap: clamp(12px, 1vw, 16px);
   max-width: 1160px;
@@ -31,7 +31,7 @@ small,.hint { font-size:13px; color:var(--ink-3); }
 }
 .landscape {
   position:relative; isolation:isolate; border-radius:var(--radius-panel); overflow:hidden;
-  min-height:94px; background:var(--sky); padding:11px 22px 53px; margin-bottom:var(--gap);
+  min-height:103px; background:var(--sky); padding:11px 22px 53px; margin-bottom:var(--gap);
 }
 .art { position:absolute; height:100%; width:min(56%,460px); top:0; right:0; z-index:-2;
   mask-image:linear-gradient(90deg,transparent 30%,black 75%); }
@@ -74,7 +74,7 @@ small,.hint { font-size:13px; color:var(--ink-3); }
 .video-list :deep(.el-checkbox.is-checked.is-disabled .el-checkbox__inner::after) { border-color:white; }
 
 .intro { max-width:56%; }
-h1 { font-size:20px; letter-spacing:-.02em; line-height:1.35; font-weight:700; }
+h1 { font-size:25px; letter-spacing:-.02em; line-height:1.35; font-weight:700; }
 .intro p { margin-top:6px; color:color-mix(in srgb,var(--ink) 58%,var(--accent)); font-size:13px; }
 .study-tabs { --el-color-primary:var(--accent); }
 .study-tabs :deep(> .el-tabs__header) {
@@ -165,7 +165,7 @@ h1 { font-size:20px; letter-spacing:-.02em; line-height:1.35; font-weight:700; }
 .video-list .row-meta small { margin-left:0; }
 .missing-hint { margin-top:8px; }
 .material-list .el-icon { color:var(--accent); font-size:17px; }
-.summary,.answer-card { position:sticky; top:0; }
+.summary,.answer-card { position:sticky; top:16px; }
 .metrics { display:grid; grid-template-columns:1fr 1fr; margin:16px 0; background:var(--wash); border-radius:14px; padding:14px 0; font-size:13px; color:var(--ink-2); }
 .metrics div { padding-left:18%; }
 .metrics div + div { border-left:1px solid var(--line); }
@@ -319,10 +319,11 @@ h1 { font-size:20px; letter-spacing:-.02em; line-height:1.35; font-weight:700; }
   .intro { max-width:53%; }
   .art { width:68%; }
 }
+.ask-tutor { margin-top: 14px; font-size: 13px; }
 @media(max-width:900px) {
-  .question-card { scroll-margin-top:134px; }
-  .grading-banner { top:122px; z-index:12; }
-  .summary,.answer-card { top:126px; }
+  .question-card { scroll-margin-top:16px; }
+  .grading-banner { top:6px; z-index:12; }
+  .summary,.answer-card { top:12px; }
 }
 @media(max-width:750px) {
   .practice-flow { margin-top:0; --pad:16px; }

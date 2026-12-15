@@ -9,6 +9,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { analyticsApi } from "@/api/analytics";
+import { ErrorCode } from "@/api/http";
 
 function mockFetch(body: string): void {
   vi.stubGlobal(
@@ -22,6 +23,20 @@ afterEach(() => {
 });
 
 describe("analyticsApi.memberId", () => {
+  it.each([
+    new Response("unauthorized", { status: 401 }),
+    new Response('{"code":20081,"data":null}'),
+    new Response('{"code":20000,"data":{"userInfo":{"id":"  "}}}')
+  ])("会话过期或缺少学员编号时返回可识别的登录错误", async response => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(response));
+    await expect(analyticsApi.memberId("expired")).rejects.toMatchObject({ code: ErrorCode.UNAUTHORIZED });
+  });
+
+  it("网关返回 HTML 时提示重试，不泄露解析异常或误报登录失效", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response("<html>Gateway</html>", { status: 502 })));
+    await expect(analyticsApi.memberId("valid")).rejects.toThrow("课程平台暂时不可用");
+  });
+
   it("token 失效时提示重新登录，而不是把「成功」当错误", async () => {
     mockFetch('{"success":true,"code":20000,"message":"成功","data":{"userInfo":null}}');
 

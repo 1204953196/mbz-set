@@ -17,7 +17,8 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/practice-upstream/, "")
       },
-      "/api": {
+      // 优先匹配平台完整接口，避免营销联调脚本的 /api 代理拦截所有模块。
+      "/api/v1": {
         target: "http://127.0.0.1:8000",
         changeOrigin: true
       }

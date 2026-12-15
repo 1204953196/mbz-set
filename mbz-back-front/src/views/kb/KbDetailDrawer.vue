@@ -273,11 +273,6 @@ watch(
           <el-descriptions-item label="上传时间">{{ formatDateTime(detail.createdAt) }}</el-descriptions-item>
           <el-descriptions-item label="课程 ID">{{ detail.courseId || '未绑定' }}</el-descriptions-item>
           <el-descriptions-item label="章节 ID">{{ detail.chapterId || '未绑定' }}</el-descriptions-item>
-          <el-descriptions-item label="审核人">{{ detail.reviewedBy || '未审核' }}</el-descriptions-item>
-          <el-descriptions-item label="审核时间">{{ formatDateTime(detail.reviewedAt) }}</el-descriptions-item>
-          <el-descriptions-item label="审核意见" :span="2">
-            {{ detail.reviewComment || '—' }}
-          </el-descriptions-item>
           <el-descriptions-item v-if="detail.errorMessage" label="失败原因" :span="2">
             <span class="detail__failure">{{ detail.errorMessage }}</span>
           </el-descriptions-item>

@@ -2,16 +2,16 @@
   <svg viewBox="0 0 740 210" preserveAspectRatio="xMaxYMax meet" aria-hidden="true" focusable="false">
     <defs>
       <linearGradient id="sky" x2=".15" y2="1">
-        <stop :stop-color="exam ? '#b0b6ff' : '#94d3ff'"/>
-        <stop offset=".7" :stop-color="exam ? '#ffe2d4' : '#dbf4ff'"/>
+        <stop :stop-color="exam ? '#b0b6ff' : '#86daca'"/>
+        <stop offset=".7" :stop-color="exam ? '#ffe2d4' : '#dbf9f4'"/>
       </linearGradient>
       <linearGradient id="ridge" x2=".2" y2="1">
-        <stop :stop-color="exam ? '#706dc4' : '#4698db'"/>
-        <stop offset="1" :stop-color="exam ? '#b6c0f9' : '#a9def5'"/>
+        <stop :stop-color="exam ? '#706dc4' : '#39aa97'"/>
+        <stop offset="1" :stop-color="exam ? '#b6c0f9' : '#a9ebd9'"/>
       </linearGradient>
       <linearGradient id="pine" x2=".8" y2=".4">
-        <stop :stop-color="exam ? '#8884d8' : '#499bdc'"/>
-        <stop offset="1" :stop-color="exam ? '#36377e' : '#1255a4'"/>
+        <stop :stop-color="exam ? '#8884d8' : '#3aada1'"/>
+        <stop offset="1" :stop-color="exam ? '#36377e' : '#11675e'"/>
       </linearGradient>
       <linearGradient id="wing" x2=".2" y2="1">
         <stop stop-color="#ffffff"/><stop offset="1" stop-color="#cfe7ff"/>

@@ -9,6 +9,7 @@ import CourseCard from "@/components/courses/CourseCard.vue";
 import CourseListPanel from "@/components/courses/CourseListPanel.vue";
 import PortalHomeView from "@/views/portal/PortalHomeView.vue";
 import { appNavGroups, appNavItems } from "@/config/navigation";
+import { consultationTopic, resetConsultPanel } from "@/components/portal/consultPanel";
 import { usePortalStore } from "@/stores/portal";
 import { clearSessionAccount } from "@/utils/portalSession";
 import {
@@ -68,6 +69,7 @@ function pageOf(items: MbzEduCourseItem[], total = items.length) {
 
 beforeEach(() => {
   clearSessionAccount();
+  resetConsultPanel();
   frontMock.mockReset();
   mineMock.mockReset();
 });
@@ -153,6 +155,17 @@ describe("readCoursePage", () => {
 });
 
 describe("readCourseItem", () => {
+  it("已购订单使用内层课程和准确 ID，缺价格时不误报免费", () => {
+    const item = readCourseItem({
+      id: "order", courseId: "1947866074820304898",
+      courseInfo: { id: "fallback", title: "Vue.js 深度讲解", duration: 356.75 }
+    });
+    expect(item).toMatchObject({ id: "1947866074820304898", title: "Vue.js 深度讲解", price: null, duration: 356.75 });
+    const wrapper = mount(CourseCard, { props: { course: item! } });
+    expect(wrapper.text()).not.toContain("免费");
+    expect(readCourseItem({ id: Number.MAX_SAFE_INTEGER + 1, title: "编号丢失精度" })).toBeNull();
+  });
+
   it("数值形态的外部 ID 也转成字符串保留", () => {
     const item = readCourseItem({ id: 123, title: "课程" });
     expect(item?.id).toBe("123");
@@ -243,13 +256,13 @@ describe("CourseCard", () => {
     const wrapper = mountCard(sampleCourse);
     expect(wrapper.find(".course-card__title").text()).toBe(sampleCourse.title);
     expect(wrapper.text()).toContain("8 节");
-    expect(wrapper.text()).toContain((5293 / 60).toFixed(1) + " 分钟");
+    expect(wrapper.text()).toContain("1 小时 28 分钟");
     expect(wrapper.findAll(".course-card__meta-item")).toHaveLength(2);
     expect(wrapper.text()).not.toContain("价格");
     expect(wrapper.text()).not.toContain("免费");
   });
 
-  it("卡片只做展示：不含链接、按钮与「去学习」", () => {
+  it("未指定列表范围时不显示学习操作：不含链接、按钮与「去学习」", () => {
     const wrapper = mountCard(sampleCourse);
     expect(wrapper.findAll("a")).toHaveLength(0);
     expect(wrapper.findAll("button")).toHaveLength(0);
@@ -284,6 +297,10 @@ async function mountPanel(scope: "all" | "mine"): Promise<{ wrapper: ReturnType<
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
+      { path: "/", component: { template: "<div />" } },
+      { path: "/practice", component: { template: "<div />" } },
+      { path: "/exam", component: { template: "<div />" } },
+      { path: "/chat", component: { template: "<div />" } },
       { path: "/courses", component: { template: "<div />" } },
       { path: "/my-courses", component: { template: "<div />" } },
       { path: "/login", component: { template: "<div />" } }
@@ -308,6 +325,30 @@ describe("CourseListPanel", () => {
     expect(wrapper.findAll(".course-card")).toHaveLength(1);
     expect(wrapper.text()).toContain("共 38 门课程");
     expect(wrapper.find(".course-panel__pager").exists()).toBe(true);
+  });
+
+  it("课程卡沿用公开短标题和插画，带到顾问的问题保留学院原名", async () => {
+    frontMock.mockResolvedValueOnce(pageOf([sampleCourse]));
+    const { wrapper, router } = await mountPanel("all");
+    await flushPromises();
+    expect(wrapper.get(".course-card__title").text()).toBe("Transformer 热身赛");
+    expect(wrapper.find(".course-art").exists()).toBe(true);
+    await wrapper.get(".course-card .actions .action").trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.fullPath).toBe("/#courses");
+    expect(consultationTopic.value).toContain("《第五模块: Transformer热身赛》");
+    wrapper.unmount();
+  });
+
+  it("我的课程可带着准确的课程编号去练习或考试", async () => {
+    mineMock.mockResolvedValueOnce(pageOf([sampleCourse]));
+    const { wrapper } = await mountPanel("mine");
+    await flushPromises();
+    expect(wrapper.findAll(".actions a").map(item => item.attributes("href"))).toEqual([
+      "/practice?course=" + sampleCourse.id, "/exam?course=" + sampleCourse.id
+    ]);
+    expect(wrapper.get(".actions button").text()).toBe("问助教");
+    wrapper.unmount();
   });
 
   it("所有课程：列表为空时给空态", async () => {
@@ -345,6 +386,27 @@ describe("CourseListPanel", () => {
 
     expect(mineMock).toHaveBeenCalledWith(1, COURSE_PAGE_SIZE, "token-abc");
     expect(wrapper.text()).toContain("我的课程");
+  });
+
+  it("我的课程切换账号后，旧请求晚到不能覆盖新学员的课表", async () => {
+    let finish!: (page: ReturnType<typeof pageOf>) => void;
+    mineMock.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    mineMock.mockResolvedValueOnce(pageOf([{ ...sampleCourse, id: "other", title: "新学员课程" }]));
+    const { wrapper } = await mountPanel("mine");
+    usePortalStore().login("新学员", "other-token");
+    await flushPromises();
+    finish(pageOf([sampleCourse]));
+    await flushPromises();
+    expect(wrapper.get(".course-card__title").text()).toBe("新学员课程");
+    wrapper.unmount();
+  });
+
+  it("我的课程遇到 HTTP 401 时能重新登录，网络故障仍可重试", async () => {
+    mineMock.mockRejectedValueOnce({ isAxiosError: true, response: { status: 401 } });
+    const { wrapper } = await mountPanel("mine");
+    await flushPromises();
+    expect(wrapper.get(".course-panel__state button").text()).toBe("重新登录");
+    wrapper.unmount();
   });
 
   it("我的课程：凭证过期时给「重新登录」，点击后清登录态并回登录页", async () => {
@@ -392,7 +454,7 @@ describe("课程路由与导航", () => {
 
   it("导航里有「课程」分组，两项都落到已注册路由且需登录", () => {
     const group = appNavGroups.find((item) => item.key === "courses");
-    expect(group?.items.map((item) => item.label)).toEqual(["所有课程", "我的课程"]);
+    expect(group?.items.map((item) => item.label)).toEqual(["我的课程", "所有课程"]);
 
     const known = new Set(appRouter.getRoutes().map((route) => route.path));
     for (const item of appNavItems.filter((nav) => nav.path.startsWith("/course") || nav.path === "/my-courses")) {
@@ -458,13 +520,13 @@ describe("门户首页热门课程（与所有课程同源）", () => {
     let wrapper = await mountHome();
     await flushPromises();
     expect(wrapper.text()).toContain("暂无课程");
-    expect(wrapper.find("#teachers").exists()).toBe(true);
+    expect(wrapper.find("#capabilities").exists()).toBe(true);
     wrapper.unmount();
 
     frontMock.mockRejectedValueOnce(new MbzEduApiError(-1, "课程服务暂不可用"));
     wrapper = await mountHome();
     await flushPromises();
     expect(wrapper.text()).toContain("课程服务暂不可用");
-    expect(wrapper.find("#teachers").exists()).toBe(true);
+    expect(wrapper.find("#capabilities").exists()).toBe(true);
   });
 });

@@ -4,32 +4,7 @@ import DefaultLayout from "@/layouts/DefaultLayout.vue";
 import PortalLayout from "@/layouts/PortalLayout.vue";
 import { isSessionAuthenticated } from "@/utils/portalSession";
 
-/**
- * 路由表（组长维护骨架）。
- *
- * 页面结构口径（2026-12-11 改版）：
- * ------------------------------------------------------------------
- * 两套壳，两类页面，职责不重叠：
- *
- * 1) 门户官网壳（PortalLayout，公开）
- *    - "/"        门户官网首页：品牌 / 能力 / 课程 / 师资 + 访客客服入口
- *    - "/login"   登录页
- *    门户官网**不承载任何学习类功能内容**（学习进度、练习、考试、学情一律不进首页）。
- *
- * 2) 应用壳（DefaultLayout，登录后的功能工作区）
- *    - "/home"        登录后工作台（功能中枢）：本期需求全部功能的目录与入口
- *    - "/chat"        对话页：只承载答疑助教（?tab=teaching，需登录）；
- *                     营销客服不在登录后工作台保留，访客咨询走门户官网浮窗
- *    - "/practice"    自主练习（组员1）
- *    - "/exam"        章节考试（组员1）
- *    - "/analytics"   学情看板（组员4）
- *
- * 横向跳转通道：**只有应用壳左侧导航**（config/navigation.ts 一处配置）。
- * 首页与功能页之间通过 /home 收敛，不互相复制内容。
- *
- * 各领域 owner 交付自己的页面后，只需把对应 component 换成自己的 view，
- * 路径与页面入口保持不变，避免动布局与导航。
- */
+// 公开的选课与咨询在门户内完成，登录后从课程或记录直接进入相应学习任务。
 const routes: RouteRecordRaw[] = [
   {
     // 门户官网壳：对外获客层
@@ -51,7 +26,6 @@ const routes: RouteRecordRaw[] = [
     ]
   },
   {
-    // 应用壳：登录后工作台（功能中枢）
     path: "/home",
     component: DefaultLayout,
     children: [
@@ -59,12 +33,11 @@ const routes: RouteRecordRaw[] = [
         path: "",
         name: "workspace-home",
         component: () => import("@/views/workspace/WorkspaceHomeView.vue"),
-        meta: { title: "工作台", requiresAuth: true }
+        meta: { title: "学习首页", requiresAuth: true }
       }
     ]
   },
   {
-    // 应用壳：所有课程（组长）
     path: "/courses",
     component: DefaultLayout,
     children: [
@@ -77,7 +50,6 @@ const routes: RouteRecordRaw[] = [
     ]
   },
   {
-    // 应用壳：我的课程（组长）
     path: "/my-courses",
     component: DefaultLayout,
     children: [
@@ -90,7 +62,6 @@ const routes: RouteRecordRaw[] = [
     ]
   },
   {
-    // 应用壳：对话页（营销 / 答疑双标签）
     path: "/chat",
     component: DefaultLayout,
     children: [
@@ -98,12 +69,11 @@ const routes: RouteRecordRaw[] = [
         path: "",
         name: "chat",
         component: () => import("@/views/chat/ChatPage.vue"),
-        meta: { title: "对话页" }
+        meta: { title: "AI 答疑" }
       }
     ]
   },
   {
-    // 应用壳：自主练习（组员1）
     path: "/practice",
     component: DefaultLayout,
     children: [
@@ -116,7 +86,6 @@ const routes: RouteRecordRaw[] = [
     ]
   },
   {
-    // 应用壳：章节考试（组员1）
     path: "/exam",
     component: DefaultLayout,
     children: [
@@ -129,7 +98,6 @@ const routes: RouteRecordRaw[] = [
     ]
   },
   {
-    // 应用壳：学情看板（组员4）
     path: "/analytics",
     component: DefaultLayout,
     children: [
@@ -137,7 +105,7 @@ const routes: RouteRecordRaw[] = [
         path: "",
         name: "analytics",
         component: () => import("@/views/analytics/AnalyticsBoardView.vue"),
-        meta: { title: "学情看板", requiresAuth: true }
+        meta: { title: "学情报告", requiresAuth: true }
       }
     ]
   },
@@ -161,8 +129,15 @@ const router = createRouter({
   routes,
   scrollBehavior(to) {
     // 页内锚点（如 /#courses）平滑滚动到对应模块
-    if (to.hash) {
-      return { el: to.hash, behavior: "smooth" };
+    const anchor = to.hash === "#teachers" ? "#faq" : to.hash;
+    if (["#courses", "#capabilities", "#faq"].includes(anchor)) {
+      const section = document.querySelector(anchor);
+      const top = section ? parseFloat(getComputedStyle(section).scrollMarginTop) || 0 : 0;
+      return {
+        el: anchor,
+        top,
+        behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"
+      };
     }
     return { top: 0 };
   }

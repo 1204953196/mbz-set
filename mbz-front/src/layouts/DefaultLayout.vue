@@ -1,466 +1,133 @@
-<!--
-  应用壳（组长维护）：登录后的功能工作区。
-  横向跳转通道 = 左侧分组导航（config/navigation.ts 一处配置）；
-  页面标题取自路由 meta，右侧固定「当前学生」上下文（跨域共享 stateId）。
--->
 <template>
-  <el-container class="app-shell">
-    <el-aside width="232px" class="app-shell__aside">
-      <router-link class="app-shell__brand" :to="brandTo" title="返回首页">
-        <span class="app-shell__brand-mark">码</span>
-        <span class="app-shell__brand-text">码帮智</span>
-      </router-link>
-
-      <nav class="app-shell__nav" aria-label="功能导航">
-        <div v-for="group in navGroups" :key="group.key" class="app-shell__group">
-          <p class="app-shell__group-title">{{ group.label }}</p>
-          <button
-            v-for="item in group.items"
-            :key="item.key"
-            class="app-shell__item"
-            :class="{
-              'is-active': isActive(item),
-              'is-locked': item.requiresAuth && !portal.isLoggedIn
-            }"
-            type="button"
-            :title="item.desc"
-            @click="goItem(item)"
-          >
-            <el-icon class="app-shell__item-icon">
-              <component :is="iconOf(item.icon)" />
-            </el-icon>
-            <span class="app-shell__item-label">{{ item.label }}</span>
-            <el-icon v-if="item.requiresAuth && !portal.isLoggedIn" class="app-shell__item-lock">
-              <Lock />
-            </el-icon>
-          </button>
-        </div>
-      </nav>
-
-      <div class="app-shell__session">
-        <template v-if="portal.isLoggedIn">
-          <span class="app-shell__session-user">{{ portal.displayName }}</span>
-          <a class="app-shell__session-link" href="#" @click.prevent="handleLogout">退出登录</a>
-        </template>
-        <template v-else>
-          <span class="app-shell__session-guest">访客模式</span>
-          <router-link class="app-shell__session-link" :to="{ path: '/login', query: { redirect: route.fullPath } }">
-            登录
+  <div class="app-shell">
+    <aside class="sidebar">
+      <BrandLogo />
+      <nav aria-label="学习导航">
+        <section v-for="group in appNavGroups" :key="group.key">
+          <h2>{{ group.label }}</h2>
+          <router-link v-for="item in group.items" :key="item.key" :to="item.to"
+            :class="{ selected: item.path === route.path }" :aria-current="item.path === route.path ? 'page' : undefined">
+            <component :is="icons[item.icon]" /> {{ item.label }}
           </router-link>
-        </template>
-      </div>
-    </el-aside>
-
-    <el-container>
-      <el-header class="app-shell__header">
-        <div class="app-shell__header-left">
-          <span class="app-shell__title">{{ pageTitle }}</span>
-          <span v-if="scopeText" class="app-shell__scope">{{ scopeText }}</span>
+        </section>
+      </nav>
+      <div class="foot">
+        <router-link to="/"><Back /> 返回官网</router-link>
+        <div class="account" v-if="portal.isLoggedIn">
+          <span class="avatar">{{ initial }}</span><strong>{{ portal.displayName }}</strong>
+          <button class="icon-button" title="退出登录" aria-label="退出登录" @click="logout"><SwitchButton /></button>
         </div>
-      </el-header>
-      <el-main class="app-shell__main">
-        <router-view />
-      </el-main>
-    </el-container>
-  </el-container>
+        <router-link v-else to="/login">登录</router-link>
+      </div>
+    </aside>
+    <header class="compact-nav">
+      <div class="account">
+        <BrandLogo />
+        <el-dropdown v-if="portal.isLoggedIn" trigger="click" @command="logout">
+          <button class="profile">{{ portal.displayName }} <ArrowDown /></button>
+          <template #dropdown><el-dropdown-menu><el-dropdown-item command="logout">退出登录</el-dropdown-item></el-dropdown-menu></template>
+        </el-dropdown>
+        <router-link v-else class="action action--small" to="/login">登录</router-link>
+      </div>
+      <nav aria-label="学习导航">
+        <router-link v-for="item in appNavItems" :key="item.key" :to="item.to"
+          :class="{ selected: item.path === route.path, secondary: overflowItems.includes(item) }" :aria-current="item.path === route.path ? 'page' : undefined">
+          {{ item.label }}
+        </router-link>
+        <el-dropdown class="secondary-menu" trigger="click" @command="goTo">
+          <button type="button" :class="{ selected: activeOverflow }" aria-label="更多学习页面">
+            {{ activeOverflow?.label ?? "更多" }} <ArrowDown />
+          </button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-for="item in overflowItems" :key="item.key" :command="item.to"
+                :class="{ 'is-active': item.path === route.path }">
+                <el-icon><component :is="icons[item.icon]" /></el-icon>{{ item.label }}
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </nav>
+    </header>
+    <div class="app-shell__main">
+      <div class="content">
+        <router-view :key="route.fullPath" />
+      </div>
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { computed, type Component } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { ElMessage } from "element-plus";
-import {
-  Collection,
-  EditPen,
-  HomeFilled,
-  Lock,
-  Notebook,
-  Reading,
-  Tickets,
-  TrendCharts
-} from "@element-plus/icons-vue";
-
-import { appNavGroups } from "@/config/navigation";
+import { ArrowDown, Back, ChatDotRound, Collection, EditPen, House, Notebook, SwitchButton, Tickets, TrendCharts } from "@element-plus/icons-vue";
+import { appNavGroups, appNavItems } from "@/config/navigation";
 import { usePortalStore } from "@/stores/portal";
-import type { AppNavItem } from "@/types";
+import BrandLogo from "@/components/BrandLogo.vue";
 
-/**
- * 应用壳（组长维护）：登录后的功能工作区。
- *
- * 布局口径：
- * - 左侧 = 分组导航（工作区 / 智能对话 / 练习与考试 / 学情），
- *   它是功能页之间的**唯一横向跳转通道**，配置在 config/navigation.ts；
- * - 顶栏 = 当前页标题 + 页面归属说明 + 全局「当前学生」上下文（useSession）；
- * - 主区 = 各功能页自己的内容，页面之间不互相复制内容。
- *
- * 访客口径：登录后工作台不保留营销客服，对话页只剩答疑助教（需登录）；
- * 需要登录的功能在导航上标记锁形，点击走登录页并记住原目标。
- * 视觉沿用 tokens.css 的全局变量（浅灰画布 + 白卡 + 发丝线 + 蓝色激活态）。
- */
 const route = useRoute();
 const router = useRouter();
 const portal = usePortalStore();
-
-/** 图标名 → 组件（避免在配置里存组件实例，保持配置可序列化） */
-const ICONS: Record<string, Component> = {
-  HomeFilled,
-  Collection,
-  Notebook,
-  Reading,
-  EditPen,
-  Tickets,
-  TrendCharts
-};
-
-function iconOf(name: string): Component {
-  return ICONS[name] ?? HomeFilled;
+const icons: Record<string, Component> = { House, ChatDotRound, Notebook, Collection, EditPen, Tickets, TrendCharts };
+const initial = computed(() => portal.displayName.startsWith("1") ? "学" : Array.from(portal.displayName)[0]);
+const overflowItems = appNavItems.filter(item => !["home", "teaching", "my-courses"].includes(item.key));
+const activeOverflow = computed(() => overflowItems.find(item => item.path === route.path));
+function goTo(path: string) {
+  void router.push(path);
 }
-
-const navGroups = computed(() => appNavGroups);
-
-const pageTitle = computed(() => (route.meta.title as string | undefined) ?? "码帮智");
-
-/** 顶栏归属说明：告诉用户当前页属于哪一块，避免页面之间看起来重复 */
-const scopeText = computed(() => {
-  if (route.path === "/home") {
-    return "需求功能全景 · 入口总览";
-  }
-  if (route.path === "/courses") {
-    return "平台在售课程";
-  }
-  if (route.path === "/my-courses") {
-    return "已购课程";
-  }
-  if (route.path === "/chat") {
-    return "答疑助教";
-  }
-  if (route.path === "/analytics") {
-    return "学情分析";
-  }
-  return "";
-});
-
-/** 品牌位：已登录回工作台，访客回门户官网 */
-const brandTo = computed(() => (portal.isLoggedIn ? "/home" : "/"));
-
-/**
- * 激活态判定：
- * - 工作台 / 练习 / 考试 / 看板：按路径精确匹配；
- * - 对话页：按标签（query.tab）匹配，缺省按答疑助教算（营销标签已移除）。
- */
-function isActive(item: AppNavItem): boolean {
-  if (route.path !== item.path) {
-    return false;
-  }
-  if (item.tab) {
-    return (route.query.tab ?? "teaching") === item.tab;
-  }
-  return route.query.tab === undefined;
-}
-
-function goItem(item: AppNavItem): void {
-  if (item.requiresAuth && !portal.isLoggedIn) {
-    void router.push({ path: "/login", query: { redirect: item.to } });
-    return;
-  }
-  void router.push(item.to);
-}
-
-/** 退出登录：清掉登录态并回到门户官网（访客可在官网继续咨询） */
-function handleLogout(): void {
+function logout() {
   portal.logout();
-  ElMessage.success("已退出登录");
-  void router.push({ path: "/" });
+  void router.replace("/");
 }
 </script>
 
 <style scoped>
-.app-shell {
-  height: 100vh;
+.app-shell { display: grid; grid-template-columns: 226px minmax(0, 1fr); min-height: 100dvh; background: var(--surface-2); }
+.sidebar { position: sticky; top: 0; height: 100dvh; overflow-y: auto; padding: 24px 18px 14px; background: white; border-right: 1px solid var(--border-soft); display: flex; flex-direction: column; }
+.brand { margin: 0 10px; }
+.sidebar nav { margin-block: 6px 32px; }
+.sidebar section { margin-top: 26px; }
+.sidebar h2 { font-size: 12px; font-weight: 500; padding-left: 15px; margin-bottom: 8px; color: var(--ink-3); }
+nav a, .foot > a { display: flex; align-items: center; gap: 12px; color: var(--ink-2); border-radius: 10px; font-size: 15px; font-weight: 500; padding: 12px 15px; margin-bottom: 3px; white-space: nowrap; }
+nav a:hover, .foot > a:hover { background: var(--surface-2); color: var(--brand); }
+nav .selected { color: var(--brand-dark); background: var(--tint); font-weight: 650; }
+nav svg, .foot > a svg { width: 20px; }
+.foot { margin-top: auto; }
+.foot > a { font-size: 14px; margin-bottom: 12px; }
+.account { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.foot .account { padding: 17px 0 6px 6px; border-top: 1px solid var(--border-soft); }
+.avatar { display: grid; place-items: center; background: #fff1cc; color: #755620; border-radius: 50%; width: 34px; height: 34px; flex-shrink: 0; font-weight: 650; }
+.account strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.account button { margin-left: auto; color: var(--ink-3); }
+.content { max-width: 1240px; margin: auto; padding: 36px clamp(24px, 3.3vw, 52px) 56px; }
+.compact-nav, .compact-nav .secondary-menu { display: none; }
+@media (min-width: 901px) and (max-height: 765px) {
+  .sidebar { padding-block: 18px 10px; }
+  .sidebar nav { margin-block: 2px 12px; }
+  .sidebar section { margin-top: 17px; }
+  nav a, .foot > a { padding-block: 10px; }
 }
-
-.app-shell__aside {
-  display: flex;
-  flex-direction: column;
-  background: var(--surface);
-  border-right: 1px solid var(--border-soft);
-}
-
-/* 侧栏在窄屏会转成顶部导航条，背景需要不透明才能盖住滚动内容 */
+@media (max-width: 1050px) { .app-shell { grid-template-columns: 194px minmax(0, 1fr); } .sidebar { padding-inline: 12px; } }
 @media (max-width: 900px) {
-  .app-shell__aside {
-    background: var(--surface);
+  .app-shell { display: block; }
+  .sidebar { display: none; }
+  .compact-nav { display: block; background: white; padding: 9px 0; border-bottom: 1px solid var(--border-soft); }
+  .account { justify-content: space-between; padding-inline: 16px; }
+  .profile { display: flex; align-items: center; gap: 7px; max-width: 36vw; overflow: hidden; white-space: nowrap; }
+  .profile svg { width: 16px; }
+  .brand { margin: 0; }
+  nav { display: flex; gap: 4px; padding-inline: 12px; margin-top: 10px; }
+  nav a { padding: 9px 12px; font-size: 14px; margin: 0; }
+  .content { padding: 24px 16px 48px; }
+}
+@media (max-width: 650px) {
+  .compact-nav nav { display: grid; grid-template-columns: 1fr .9fr 1fr 1.15fr; align-items: center; gap: 2px; padding-inline: 8px; }
+  .compact-nav nav .secondary { display: none; }
+  .compact-nav .secondary-menu { display: flex; justify-content: center; }
+  .compact-nav nav a, .secondary-menu button {
+    display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 39px;
+    padding: 0 3px; font-size: clamp(13px, 3.6vw, 14px); border-radius: 10px; white-space: nowrap;
   }
-}
-
-.app-shell__brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: var(--nav-height);
-  padding: 0 20px;
-  border-bottom: 1px solid var(--border-soft);
-  text-decoration: none;
-}
-
-.app-shell__brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: var(--ink);
-  color: var(--on-accent);
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.app-shell__brand-text {
-  font-size: 19px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--ink);
-}
-
-.app-shell__nav {
-  flex: 1;
-  overflow-y: auto;
-  padding: 14px 10px;
-}
-
-.app-shell__group {
-  margin-bottom: 16px;
-}
-
-.app-shell__group-title {
-  margin: 0 0 6px;
-  padding: 0 10px;
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  color: var(--ink-3);
-}
-
-.app-shell__item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  height: 38px;
-  margin-bottom: 2px;
-  padding: 0 10px;
-  border: none;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--ink-2);
-  font-family: inherit;
-  font-size: 14px;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--duration-base) ease, color var(--duration-base) ease;
-}
-
-.app-shell__item:hover {
-  background: var(--surface-2);
-  color: var(--ink);
-}
-
-.app-shell__item.is-active {
-  background: var(--surface-2);
-  color: var(--link);
-  font-weight: 500;
-  box-shadow: inset 2px 0 0 var(--blue);
-}
-
-.app-shell__item.is-active .app-shell__item-icon {
-  color: var(--link);
-}
-
-.app-shell__item.is-locked {
-  color: var(--ink-3);
-}
-
-.app-shell__item-label {
-  flex: 1;
-}
-
-.app-shell__item-lock {
-  font-size: 12px;
-  color: var(--ink-3);
-}
-
-.app-shell__session {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--border-soft);
-  font-size: 13px;
-  color: var(--ink-2);
-}
-
-.app-shell__session-user {
-  color: var(--ink);
-  font-weight: 500;
-}
-
-.app-shell__session-guest {
-  color: var(--ink-3);
-}
-
-.app-shell__session-link {
-  color: var(--link);
-  text-decoration: none;
-}
-
-.app-shell__session-link:hover {
-  color: var(--blue-hover);
-}
-
-.app-shell__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: var(--nav-height);
-  background: var(--surface);
-  border-bottom: 1px solid var(--border-soft);
-}
-
-.app-shell__header-left {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  min-width: 0;
-}
-
-.app-shell__title {
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--ink);
-}
-
-.app-shell__scope {
-  font-size: 14px;
-  color: var(--ink-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.app-shell__header-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 14px;
-  color: var(--ink-2);
-}
-
-.app-shell__student-input {
-  width: 170px;
-}
-
-.app-shell__student-input :deep(.el-input__wrapper) {
-  border-radius: var(--radius-pill);
-  box-shadow: 0 0 0 1px var(--border-strong) inset;
-}
-
-.app-shell__student-input :deep(.el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 1px var(--blue) inset, var(--focus-ring);
-}
-
-.app-shell__main {
-  background: var(--surface-2);
-  overflow-y: auto;
-}
-
-/* ---------- 窄屏：侧栏转为顶部导航条（品牌 + 账号一行，导航横向滚动一行） ---------- */
-@media (max-width: 900px) {
-  .app-shell {
-    height: auto;
-    min-height: 100vh;
-    flex-direction: column;
-  }
-
-  .app-shell__aside {
-    position: sticky;
-    top: 0;
-    z-index: 20;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    width: 100% !important;
-    border-right: none;
-    border-bottom: 1px solid var(--border-soft);
-  }
-
-  .app-shell__brand {
-    grid-row: 1;
-    grid-column: 1;
-    border-bottom: none;
-  }
-
-  .app-shell__session {
-    grid-row: 1;
-    grid-column: 2;
-    border-top: none;
-    padding: 0 var(--space-4);
-  }
-
-  .app-shell__nav {
-    grid-row: 2;
-    grid-column: 1 / -1;
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
-    border-top: 1px solid var(--border-soft);
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-  }
-
-  .app-shell__nav::-webkit-scrollbar {
-    display: none;
-  }
-
-  .app-shell__group {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    margin-bottom: 0;
-    flex-shrink: 0;
-  }
-
-  .app-shell__group + .app-shell__group {
-    padding-left: var(--space-2);
-    border-left: 1px solid var(--border-soft);
-  }
-
-  .app-shell__group-title {
-    display: none;
-  }
-
-  .app-shell__item {
-    width: auto;
-    flex-shrink: 0;
-    height: 36px;
-    margin-bottom: 0;
-    padding: 0 var(--space-3);
-  }
-
-  .app-shell__item.is-active {
-    box-shadow: none;
-  }
-
-  .app-shell__header {
-    height: auto;
-    min-height: var(--nav-height);
-    padding: 0 var(--space-4);
-  }
-
-  .app-shell__main {
-    padding: var(--space-4);
-  }
+  .secondary-menu svg { width: 13px; }
 }
 </style>

@@ -28,3 +28,14 @@ export function publicQuestion(question: Question): Question {
     : undefined;
   return { ...question, blanks, referenceAnswer: {}, explanation: "" };
 }
+
+/** 仅带入学员看到的题面，保留选项顺序、场景和代码缩进。 */
+export function tutorQuestion(question: Question): string {
+  return [
+    "请帮我梳理这道题的解题思路和容易出错的地方。",
+    question.scenario,
+    question.stem,
+    question.code,
+    ...(question.options ?? []).map(option => option.label + ". " + option.text)
+  ].filter(Boolean).join("\n");
+}

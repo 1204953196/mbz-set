@@ -429,20 +429,6 @@ onMounted(() => {
           <el-table-column label="上传时间" width="156">
             <template #default="scope">{{ formatDateTime(scope.row.createdAt) }}</template>
           </el-table-column>
-          <el-table-column label="审核信息" min-width="116" show-overflow-tooltip>
-            <template #default="scope">
-              <el-tooltip
-                v-if="scope.row.reviewedBy"
-                :content="scope.row.reviewComment || '无审核意见'"
-                placement="top"
-              >
-                <span class="kb__review">
-                  {{ scope.row.reviewedBy }} · {{ formatDateTime(scope.row.reviewedAt) }}
-                </span>
-              </el-tooltip>
-              <span v-else class="ui-muted">未审核</span>
-            </template>
-          </el-table-column>
           <el-table-column label="操作" width="158" align="right" fixed="right">
             <template #default="scope">
               <el-button link type="primary" @click="openDetail(asDocument(scope.row))">详情</el-button>
@@ -618,11 +604,5 @@ onMounted(() => {
   align-items: flex-start;
   gap: var(--app-space-3);
   padding: var(--app-space-6);
-}
-
-.kb__review {
-  font-size: var(--app-fs-xs);
-  color: var(--app-text-muted);
-  cursor: default;
 }
 </style>

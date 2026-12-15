@@ -1,122 +1,76 @@
-/**
- * 门户官网静态展示数据（组长维护）
- * ------------------------------------------------------------------
- * 页面结构口径（2026-12-11 改版）：门户官网是**对外获客层**，
- * 只放品牌主张、平台能力、师资，以及访客客服入口。
- *
- * 首页「热门课程」的数据不在此文件维护：它与「所有课程」页共用
- * api/mbzEdu.ts -> fetchFrontCourseList（只取第一页前 5 门），
- * 由 CourseCard 统一渲染，保证两处课程内容与展示一致。
- *
- * 原先挂在首页的「我的课程学习进度」「资料库」两块已移除：
- * - 学习进度与学情看板（/analytics）、练习历史（/practice）重合；
- * - 资料库与练习视频、考试内容来源重合。
- * 它们的归属是登录后的功能页，不是官网首页。
- */
+import catalog from "./catalog.json";
+import { stripHtmlToText, toDurationMinutes, type MbzEduCourseItem } from "@/api/mbzEdu";
 
-import type { PortalBannerSlide, PortalCapabilityCard, PortalTeacherCard } from "@/types";
+// 公开目录与 mbz-back/data/sales_courses.json 逐项对应。展示名和导读供选课使用，咨询时还原平台原名。
+export const courses = catalog;
+export type PublicCourse = typeof courses[number];
+export const categories = [...new Set(courses.map(item => item.category))];
 
-export const portalBanners: PortalBannerSlide[] = [
-  {
-    bannerId: "banner_001",
-    title: "码帮智 · 教育智能体平台",
-    subtitle: "营销咨询、答疑助教、自主练习与学情看板，打通学习闭环",
-    ctaLabel: "立即咨询",
-    ctaTarget: "/",
-    ctaAction: "consult",
-    theme: "dark",
-    image: "/images/mbz/hero-1.jpg"
-  },
-  {
-    bannerId: "banner_002",
-    title: "AI 帮你批改，判分不再靠猜",
-    subtitle: "客观题确定性判分，主观题大模型批改，单题异常不影响整体成绩",
-    ctaLabel: "了解平台能力",
-    ctaTarget: "/#capabilities",
-    theme: "light",
-    image: "/images/mbz/hero-2.jpg"
-  },
-  {
-    bannerId: "banner_003",
-    title: "学情可视化，薄弱点一目了然",
-    subtitle: "掌握度趋势与薄弱点归因，学习路径由数据决定",
-    ctaLabel: "进入工作台",
-    ctaTarget: "/home",
-    theme: "accent",
-    image: "/images/mbz/course-llm-engine.jpg"
+/** 只在编号和原名都匹配时使用同一短标题，避免上游改名后显示过期内容。 */
+export function courseTitle(course: { id: string; title: string }): string {
+  return courses.find(item => item.id === course.id && item.name === course.title)?.title ?? course.title;
+}
+
+/** 实时列表决定课程和顺序，匹配的本地资料只补充分类、导读和短标题。 */
+export function publicCourse(item: MbzEduCourseItem): PublicCourse {
+  const known = courses.find(course => course.id === item.id && course.name === item.title);
+  const minutes = item.duration > 0 ? Math.max(1, Math.round(toDurationMinutes(item.duration))) : null;
+  return {
+    id: item.id, name: item.title, title: known?.title ?? item.title,
+    category: known?.category ?? "其他", direction: known?.direction ?? "",
+    level: known?.level ?? (item.lessonNum > 0 ? item.lessonNum + " 节" : "在线课程"),
+    summary: stripHtmlToText(item.description) || known?.summary || "课程详情可以向课程顾问咨询。",
+    minutes: minutes ?? known?.minutes ?? null
+  };
+}
+
+export function searchCourses(query: string, category = "", items: PublicCourse[] = courses): PublicCourse[] {
+  const normalize = (value: string) => value.toLowerCase().replace(/[\s.]/g, "");
+  const keyword = normalize(query);
+  const byTitle: PublicCourse[] = [];
+  const related: PublicCourse[] = [];
+  const matches = (field: string) => normalize(field).includes(keyword);
+  for (const course of items) {
+    if (category && course.category !== category) continue;
+    if (!keyword || matches(course.title) || matches(course.name)) byTitle.push(course);
+    else if ([course.category, course.direction, course.level, course.summary].some(matches)) related.push(course);
   }
-];
+  return byTitle.concat(related);
+}
 
-export const portalCapabilities: PortalCapabilityCard[] = [
-  {
-    capabilityId: "cap_sales",
-    title: "智能营销客服",
-    summary: "售前咨询全流程：分类引导、课程推荐、报名咨询、线索留资",
-    points: ["多轮课程分类引导", "课程推荐与报名咨询", "电话微信意向留资"],
-    action: "consult",
-    theme: "light"
-  },
-  {
-    capabilityId: "cap_teaching",
-    title: "智能答疑助教",
-    summary: "基于课件检索作答，回答可溯源到原始课件位置",
-    points: ["课件切块与向量检索", "回答附章节路径", "低置信度兜底不编造"],
-    route: "/chat?tab=teaching",
-    theme: "accent"
-  },
-  {
-    capabilityId: "cap_practice",
-    title: "自主练习",
-    summary: "按已学视频即时出题，客观题确定性判分，结果可回顾",
-    points: ["时长 45 至 120 分钟校验", "四类题型自动判分", "练习历史逐题回顾"],
-    route: "/practice",
-    theme: "dark"
-  },
-  {
-    capabilityId: "cap_analytics",
-    title: "学情分析",
-    summary: "只读统计：学习画像、掌握度趋势、薄弱点归因",
-    points: ["画像五项指标", "章节日期趋势折线", "薄弱点前三与建议"],
-    route: "/analytics",
-    theme: "light"
-  }
-];
+export function durationText(minutes: number | null): string {
+  if (!minutes) return "时长待确认";
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return [hours ? hours + " 小时" : "", rest ? rest + " 分钟" : ""].filter(Boolean).join(" ");
+}
 
-export const portalTeachers: PortalTeacherCard[] = [
+export const paths = [
+  { label: "前端开发", aim: "从一个静态页面开始，逐步做出能交互的应用。", steps: ["HTML 与 CSS 基础", "JavaScript 与 jQuery", "Vue.js 深度讲解"] },
+  { label: "Java 后端", aim: "学会组织代码、操作数据库，再搭建自己的服务。", steps: ["Java SE 编程入门", "MySQL 数据库基础", "Spring Boot 精讲", "Spring Boot 物业管理系统"] },
+  { label: "AI 应用", aim: "先理解模型，再学习用知识库和工具解决实际问题。", steps: ["Transformer 热身赛", "杏林知识图谱实战", "LangChain 与 Agent 全栈实战"] }
+].map(path => ({ ...path, courses: path.steps.flatMap(title => courses.filter(course => course.title === title)) }));
+
+// 根据学生常见问题和平台现有操作整理。没有明确条款或班期的信息交给顾问确认。
+export const faq = [
   {
-    teacherId: "teacher_001",
-    name: "凤雏老师",
-    title: "大模型应用方向讲师",
-    studentCount: 1280,
-    courseCount: 6,
-    initials: "凤",
-    image: "/images/mbz/teacher-fengchu.jpg"
+    question: "课程是直播还是录播？",
+    answer: "课程以录播视频为主，可以按自己的时间安排学习，没听懂的部分可以反复看。具体班型的辅导安排可以向课程顾问确认。"
   },
   {
-    teacherId: "teacher_002",
-    name: "娜娜老师",
-    title: "前端工程化讲师",
-    studentCount: 960,
-    courseCount: 4,
-    initials: "娜",
-    image: "/images/mbz/teacher-nana.jpg"
+    question: "零基础怎么选第一门课？",
+    answer: "喜欢做网页，可以先学 HTML 与 CSS。想做后端，可以从 Java SE 开始。选好方向后，按上面的学习路线查看每一步要学的内容。"
   },
   {
-    teacherId: "teacher_003",
-    name: "王老师",
-    title: "数据库讲师",
-    studentCount: 720,
-    courseCount: 3,
-    initials: "王",
-    image: "/images/mbz/teacher-wang.jpg"
+    question: "每天要留出多少时间？",
+    answer: "可以先按自己能长期坚持的节奏安排。告诉顾问你每周能学几天、每天有多少空闲时间和想完成的项目，方便一起规划学习顺序。"
   },
   {
-    teacherId: "teacher_004",
-    name: "Bruce 老师",
-    title: "算法与工程化讲师",
-    studentCount: 1500,
-    courseCount: 5,
-    initials: "B",
-    image: "/images/mbz/teacher-bruce.jpg"
+    question: "已经买了课，怎么开始练习？",
+    answer: "用码帮主学院账号登录，在「我的课程」里点「去练习」，选择同一章节中总时长为 45 到 120 分钟的课件。这是所选课件的时长，和答题用时无关。"
+  },
+  {
+    question: "交卷后还能再看错题吗？",
+    answer: "可以。在学习首页的「最近作答」里打开记录，查看作答、参考答案和解析。遇到难题，还可以把题目带给 AI 助教，编辑问题后再发送。"
   }
 ];

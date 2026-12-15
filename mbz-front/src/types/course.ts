@@ -16,6 +16,7 @@ export type CourseScope = "all" | "mine";
 /** 课程卡片 props */
 export interface CourseCardProps {
   course: MbzEduCourseItem;
+  scope?: CourseScope;
 }
 
 /** 课程列表面板 props */

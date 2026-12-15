@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import ElementPlus from "element-plus";
 import { createRouter, createMemoryHistory } from "vue-router";
@@ -8,6 +8,17 @@ import { appNavGroups, appNavItems, publicNavItems } from "@/config/navigation";
 import { coveredFeatureRefs, featureDomains } from "@/config/features";
 import appRouter from "@/router";
 import WorkspaceHomeView from "@/views/workspace/WorkspaceHomeView.vue";
+import { usePortalStore } from "@/stores/portal";
+
+vi.mock("@/api/practice", () => ({
+  practiceApi: {
+    pending: async () => ({ hasPending: false }),
+    history: async () => ({ items: [] })
+  }
+}));
+vi.mock("@/api/analytics", () => ({
+  analyticsApi: { student: async () => ({ profile: null, trend: [], weakPoints: [] }) }
+}));
 
 /**
  * 工作台会拉取推荐课程（api/mbzEdu.ts），测试一律 mock，**不真实请求 mbz-edu.cn**。
@@ -16,7 +27,8 @@ vi.mock("@/api/mbzEdu", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/api/mbzEdu")>();
   return {
     ...actual,
-    fetchFrontCourseList: vi
+    fetchMemberInfo: async () => ({ id: "student-1" }),
+    fetchMyCourseList: vi
       .fn()
       .mockResolvedValue({ current: 1, size: 6, total: 0, pages: 0, items: [] })
   };
@@ -36,13 +48,11 @@ describe("应用导航配置", () => {
     }
   });
 
-  it("导航按四个分组组织，覆盖全部功能页", () => {
+  it("导航按学习任务分组，覆盖全部功能页", () => {
     expect(appNavGroups.map((group) => group.key)).toEqual([
       "workspace",
       "courses",
-      "chat",
-      "practice",
-      "analytics"
+      "review"
     ]);
     const paths = appNavItems.map((item) => item.path);
     expect(paths).toContain("/home");
@@ -74,7 +84,7 @@ describe("应用导航配置", () => {
   });
 
   it("门户公开导航只有公开内容，不再挂「在线咨询」", () => {
-    expect(publicNavItems.map((item) => item.key)).toEqual(["home", "capabilities", "courses"]);
+    expect(publicNavItems.map((item) => item.key)).toEqual(["home", "courses", "paths", "faq"]);
   });
 });
 
@@ -101,12 +111,15 @@ describe("功能目录（需求覆盖）", () => {
     expect(coveredFeatureRefs).not.toContain("FR-001");
   });
 
-  it("工作台快捷入口不展示营销客服", async () => {
+  it("学习首页只显示学习任务和进度，研发分工与需求编号不进入界面", async () => {
     setActivePinia(createPinia());
+    usePortalStore().login("测试学员", "test-session");
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [
         { path: "/home", component: WorkspaceHomeView },
+        { path: "/my-courses", component: { template: "<div />" } },
+        { path: "/courses", component: { template: "<div />" } },
         { path: "/chat", component: { template: "<div />" } },
         { path: "/practice", component: { template: "<div />" } },
         { path: "/exam", component: { template: "<div />" } },
@@ -119,15 +132,15 @@ describe("功能目录（需求覆盖）", () => {
     const wrapper = mount(WorkspaceHomeView, {
       global: { plugins: [ElementPlus, router] }
     });
-    const labels = wrapper.findAll(".workspace-entry__title").map((item) => item.text());
-    expect(labels).toEqual([
-      "所有课程",
-      "我的课程",
-      "答疑助教",
-      "自主练习",
-      "章节考试",
-      "学情看板"
-    ]);
+    await flushPromises();
+    expect(wrapper.text()).not.toMatch(/FR-\d+|组员|需求功能|营销客服|功能目录/);
+    expect(wrapper.text()).toContain("我的课程");
+    expect(wrapper.text()).toContain("最近作答");
+    expect(wrapper.text()).toContain("学习概况");
+    expect(wrapper.find(".tutor").text()).toContain("AI 答疑助教");
+    expect(wrapper.find(".resume a").attributes("href")).toBe("/courses");
+    wrapper.unmount();
+    usePortalStore().logout();
   });
 
   it("每个功能条目都有标题、说明与页面入口", () => {

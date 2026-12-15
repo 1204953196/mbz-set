@@ -1,639 +1,358 @@
-<!--
-  门户官网首页（组长维护）：对外获客层。
-  展示：品牌主张 → 平台能力 → 热门课程 → 名师团队。
-  **不承载登录后的学习功能内容**（学习进度 / 练习 / 考试 / 学情一律在 /home 与应用壳里）。
--->
 <template>
-  <div class="portal-home">
-    <!-- Hero：品牌主张 + 双行动点 -->
+  <div class="portal-container landing">
     <section class="portal-hero">
-      <el-carousel
-        v-model="bannerIndex"
-        height="520px"
-        :interval="6000"
-        arrow="never"
-        indicator-position="outside"
-        class="portal-hero__carousel"
-      >
-        <el-carousel-item v-for="slide in banners" :key="slide.bannerId">
-          <div
-            class="portal-hero__slide"
-            :class="['portal-hero__slide--' + slide.theme, { 'has-image': slide.image }]"
-            :style="slide.image ? { backgroundImage: `url(${slide.image})` } : undefined"
-          >
-            <div class="portal-container portal-hero__inner">
-              <h1 class="portal-hero__title">{{ slide.title }}</h1>
-              <p class="portal-hero__subtitle">{{ slide.subtitle }}</p>
-              <div class="portal-hero__actions">
-                <button
-                  v-if="slide.ctaAction === 'consult'"
-                  class="portal-link portal-hero__link"
-                  type="button"
-                  aria-controls="service-panel"
-                  @click="openConsult"
-                >
-                  {{ slide.ctaLabel }}
-                </button>
-                <router-link v-else class="portal-link portal-hero__link" :to="slide.ctaTarget">
-                  {{ slide.ctaLabel }}
-                </router-link>
-                <router-link class="portal-link portal-hero__link" to="/#capabilities">
-                  了解平台能力
-                </router-link>
-              </div>
+      <img class="hero-scene" src="/images/study/hero.webp" width="2172" height="724" alt="" fetchpriority="high" />
+      <div class="hero-copy">
+        <h1>学编程，<br>有 <em>AI 陪你练<svg viewBox="0 0 244 18" aria-hidden="true" preserveAspectRatio="none">
+          <path d="M3 14 Q84 -4 237 5 Q249 7 237 10 Q128 7 7 17Z" fill="#ffbd2b" />
+        </svg></em></h1>
+        <p>从第一行代码到项目实战，随时提问，边学边练。</p>
+        <div class="portal-hero__actions">
+          <router-link class="action" :to="portal.isLoggedIn ? '/home' : '/#courses'">
+            {{ portal.isLoggedIn ? '继续学习' : '探索课程' }}<Right />
+          </router-link>
+          <button class="action action--light" type="button" aria-controls="service-panel" @click="openConsultPanel()">
+            <ChatDotRound /> 选课咨询
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section id="courses" class="block">
+      <header class="section-heading course-heading">
+        <h2>{{ keyword ? '搜索结果' : expanded ? '全部课程' : '精选课程' }}</h2>
+        <div v-if="!keyword" class="categories" role="group" aria-label="课程方向">
+          <button v-for="category in ['', ...categories]" :key="category" type="button"
+            :aria-label="category || (expanded ? '全部' : '推荐')" :aria-pressed="filter === category" @click="changeFilter(category)">
+            <span class="full-label">{{ category || (expanded ? '全部' : '推荐') }}</span>
+            <span class="short-label">{{ category ? category.replace(/开发$/, '').replace('编程基础', '基础') : expanded ? '全部' : '推荐' }}</span>
+          </button>
+        </div>
+        <button type="button" class="text-link more-courses" @click="toggleAll">
+          {{ keyword ? '清除搜索' : expanded ? '返回精选' : '查看全部' }}<ArrowRight />
+        </button>
+      </header>
+      <p v-if="keyword && !loading" class="query" role="status">“{{ keyword }}” 相关课程共 {{ filtered.length }} 门</p>
+      <div v-if="loadError" class="course-notice" role="status">
+        <span>{{ loadError }}，以下为本地课程目录。</span>
+        <button type="button" class="text-link" @click="loadCourses">重新加载</button>
+      </div>
+      <div v-if="loading" class="course-grid" aria-label="正在加载课程" aria-busy="true">
+        <el-skeleton v-for="n in 4" :key="n" animated :rows="3" />
+      </div>
+      <div v-else-if="visible.length" class="course-grid" :class="{ featured: featured && visible.length === 5 }">
+        <article v-for="item in visible" :key="item.id" class="course-card">
+          <CourseArt :title="item.title" />
+          <div class="course-info">
+            <h3 class="course-card__title"><button type="button" @click="selected = item">{{ item.title }}</button></h3>
+            <div class="meta-line">
+              <span>{{ item.category }}</span><i></i><span>{{ item.level }}</span>
+              <span v-if="item.minutes" class="time"><Clock />{{ durationText(item.minutes) }}</span>
             </div>
+            <button class="course-card__btn" type="button" :aria-label="'咨询' + item.title" @click="consult(item)">
+              <ChatLineRound /> 咨询
+            </button>
           </div>
-        </el-carousel-item>
-      </el-carousel>
-    </section>
-
-    <!-- 平台能力：官网只做介绍与入口，功能细节在对应功能页 -->
-    <section id="capabilities" class="portal-section">
-      <div class="portal-container">
-        <div class="portal-section__head">
-          <h2 class="portal-section__title">四大<em>智能体</em>能力</h2>
-          <p class="portal-section__sub">售前咨询、课件答疑、出题判分、学情分析，一条闭环打通</p>
-        </div>
-        <div class="portal-grid portal-grid--4">
-          <article
-            v-for="capability in capabilities"
-            :key="capability.capabilityId"
-            class="portal-card capability-card"
-          >
-            <div class="capability-card__body">
-              <h3 class="capability-card__title">{{ capability.title }}</h3>
-              <p class="portal-text-sub capability-card__summary">{{ capability.summary }}</p>
-              <ul class="capability-card__points">
-                <li v-for="point in capability.points" :key="point" class="capability-card__point">
-                  {{ point }}
-                </li>
-              </ul>
-              <button
-                v-if="capability.action === 'consult'"
-                class="portal-link capability-card__link"
-                type="button"
-                aria-controls="service-panel"
-                @click="openConsult"
-              >
-                了解该能力
-              </button>
-              <router-link
-                v-else
-                class="portal-link capability-card__link"
-                :to="capability.route ?? '/'"
-              >
-                了解该能力
-              </router-link>
-            </div>
-          </article>
-        </div>
+        </article>
       </div>
+      <div v-else class="empty-results sheet">
+        <p>{{ keyword || filter ? "没找到这门课，试试其他关键词，或让课程顾问帮你选。" : "暂无课程" }}</p>
+        <button class="action action--small" @click="openConsultPanel('我想了解' + keyword + '方向的课程，有什么推荐？')">咨询课程顾问</button>
+      </div>
+      <el-pagination v-if="!loading && expanded && filtered.length > pageSize" class="pager" v-model:current-page="page"
+        :total="filtered.length" :page-size="pageSize" :pager-count="5" layout="prev,pager,next" @current-change="toCourses"/>
     </section>
 
-    <!-- 热门课程：与「所有课程」页共用接口与卡片，只取前 5 门 -->
-    <section id="courses" class="portal-section portal-section--soft">
-      <div class="portal-container portal-home__courses-container">
-        <div class="portal-section__head">
-          <h2 class="portal-section__title">热门<em>课程</em></h2>
-          <p class="portal-section__sub">随到随学，配套练习与考试，判分即时反馈</p>
-        </div>
-
-        <div v-if="coursesLoading" class="portal-home__courses" aria-busy="true">
-          <div v-for="n in COURSE_SKELETON" :key="n" class="portal-home__course-skeleton"></div>
-        </div>
-        <p v-else-if="coursesError.length > 0" class="portal-home__course-notice">
-          {{ coursesError }}
-        </p>
-        <p v-else-if="courses.length === 0" class="portal-home__course-notice">暂无课程</p>
-        <div v-else class="portal-home__courses">
-          <CourseCard v-for="course in courses" :key="course.id" :course="course" />
-        </div>
-
-        <div class="portal-home__course-actions">
-          <router-link class="portal-link" to="/courses">查看全部课程 →</router-link>
-          <button
-            class="portal-link portal-courses__consult"
-            type="button"
-            aria-controls="service-panel"
-            @click="openConsult"
-          >
-            立即咨询
+    <section id="capabilities" class="block">
+      <header class="section-heading"><h2>学习路线</h2></header>
+      <div class="routes">
+        <div class="route-list" role="group" aria-label="选择学习路线">
+          <button v-for="path in paths" :key="path.label" :aria-pressed="chosen.label === path.label" @click="chosen = path">
+            {{ path.label }}<ArrowRight />
           </button>
         </div>
-      </div>
-    </section>
-
-    <!-- 名师团队 -->
-    <section id="teachers" class="portal-section">
-      <div class="portal-container">
-        <div class="portal-section__head">
-          <h2 class="portal-section__title"><em>名师</em>团队</h2>
-          <p class="portal-section__sub">多年一线项目经验，带你少走弯路</p>
-        </div>
-        <div class="portal-grid portal-grid--4">
-          <article v-for="teacher in teachers" :key="teacher.teacherId" class="teacher-card">
-            <span class="teacher-card__avatar">
-              <img
-                v-if="teacher.image"
-                class="teacher-card__photo"
-                :src="teacher.image"
-                :alt="teacher.name"
-              />
-              <template v-else>{{ teacher.initials }}</template>
-            </span>
-            <h3 class="teacher-card__name">{{ teacher.name }}</h3>
-            <p class="portal-text-sub teacher-card__title">{{ teacher.title }}</p>
-            <p class="portal-text-weak teacher-card__meta">
-              {{ teacher.studentCount }} 名学员 · {{ teacher.courseCount }} 门课程
-            </p>
-          </article>
+        <div class="route-content">
+          <h3>{{ chosen.aim }}</h3>
+          <ol>
+            <li v-for="(course, index) in chosen.courses" :key="course.id">
+              <button @click="selected = course"><span>0{{ index + 1 }}</span>{{ course.title }}</button>
+            </li>
+          </ol>
+          <button class="text-link" @click="openConsultPanel('我想学' + chosen.label + '，应该从哪门课开始？')">请顾问帮我规划 <Right /></button>
         </div>
       </div>
     </section>
 
-    <!-- 行动召唤：把访客送到访客客服或登录后工作台 -->
-    <section class="portal-section portal-section--dark portal-cta">
-      <div class="portal-container portal-cta__inner">
-        <h2 class="portal-cta__title">现在就开始</h2>
-        <p class="portal-cta__sub">先咨询课程，或登录进入工作台使用全部功能</p>
-        <div class="portal-cta__actions">
-          <button
-            class="portal-link portal-cta__link"
-            type="button"
-            aria-controls="service-panel"
-            @click="openConsult"
-          >
-            访客咨询
-          </button>
-          <router-link class="portal-link portal-cta__link" to="/login">登录</router-link>
-        </div>
+    <section id="faq" class="block help">
+      <div class="help-intro">
+        <h2>常见问题</h2>
+        <p>选课和学习中，你可能想了解这些。</p>
+      </div>
+      <div class="faq-list">
+        <details v-for="item in faq" :key="item.question" name="learning-help">
+          <summary>{{ item.question }}<ArrowDown /></summary>
+          <p>{{ item.answer }}</p>
+        </details>
       </div>
     </section>
+    <section class="portal-cta__actions">
+      <div><h2>还没想好从哪门课开始？</h2><p>告诉课程顾问你的基础和目标，一起挑选合适的课程。</p></div>
+      <button class="action" type="button" aria-controls="service-panel" @click="openConsultPanel()">咨询课程顾问 <Right /></button>
+    </section>
+
+    <el-dialog :model-value="!!selected" :title="selected?.title" class="catalog-dialog" width="min(92vw, 480px)"
+      align-center destroy-on-close @close="selected = null">
+      <template v-if="selected">
+        <CourseArt :title="selected.title" />
+        <p class="meta-line">{{ selected.category }} · {{ selected.level }} · {{ durationText(selected.minutes) }}</p>
+        <p class="summary">{{ selected.summary }}</p>
+        <div class="dialog-actions">
+          <router-link to="/my-courses" class="action action--light">我的课程</router-link>
+          <button class="action" @click="consult(selected)"><ChatDotRound /> 咨询这门课</button>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
-
-import { MbzEduApiError, fetchFrontCourseList, type MbzEduCourseItem } from "@/api/mbzEdu";
-import CourseCard from "@/components/courses/CourseCard.vue";
+import { computed, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { ArrowDown, ArrowRight, ChatDotRound, ChatLineRound, Clock, Right } from "@element-plus/icons-vue";
 import { openConsultPanel } from "@/components/portal/consultPanel";
-import { portalBanners, portalCapabilities, portalTeachers } from "@/views/portal/data";
+import CourseArt from "@/components/courses/CourseArt.vue";
+import { usePortalStore } from "@/stores/portal";
+import { courses, durationText, paths, publicCourse, searchCourses, faq, type PublicCourse } from "./data";
+import { fetchFrontCourseList, MbzEduApiError } from "@/api/mbzEdu";
 
-/**
- * 门户官网首页（组长维护）。
- *
- * 页面结构口径：
- * - 定位 = 对外获客层，只回答「平台是什么、能做什么、怎么开始」；
- * - 展示顺序：Hero → 平台能力 → 热门课程 → 名师团队 → 行动召唤；
- * - 登录后的功能内容一律不在这里出现，避免首页与功能页内容重合：
- *   学习进度归 /home 与 /analytics，练习与考试归 /practice、/exam，
- *   营销对话只实现一处：首页上的「咨询」入口（Hero、能力卡、课程区、行动召唤）
- *   全部**原地打开右下角咨询助手**，不跳到登录后的应用壳
- *   （登录后工作台不保留营销客服）。
- * - 热门课程与「所有课程」页共用 api/mbzEdu.ts -> fetchFrontCourseList，
- *   只取第一页前 5 门；字段与卡片渲染统一走 CourseCard，保证两处内容一致。
- * - 视觉对齐 https://www.apple.com.cn/ ：大标题 Hero、深浅分区交替、
- *   蓝色链接式行动点、发丝线描边卡片；Banner / 能力 / 师资为静态介绍数据。
- */
-const bannerIndex = ref<number>(0);
+const route = useRoute();
+const router = useRouter();
+const portal = usePortalStore();
+const selected = ref<PublicCourse | null>(null);
+const chosen = ref(paths[0]);
+const filter = ref("");
+const page = ref(1);
+const pageSize = 12;
+const keyword = computed(() => typeof route.query.q === "string" ? route.query.q.slice(0, 60).trim() : "");
+const expanded = computed(() => !!keyword.value || route.query.all === "1");
+const featured = computed(() => !expanded.value && !filter.value);
+const catalog = ref<PublicCourse[]>(courses);
+const recommended = ref<PublicCourse[]>([]);
+const loading = ref(false);
+const loadError = ref("");
+const categories = computed(() => [...new Set(catalog.value.map(item => item.category))]);
+const filtered = computed(() => featured.value
+  ? recommended.value
+  : searchCourses(keyword.value, keyword.value ? "" : filter.value, catalog.value));
+const visible = computed(() => expanded.value
+  ? filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize)
+  : filtered.value.slice(0, featured.value ? 5 : 4));
 
-/** 原地打开右下角咨询助手（与顶栏、页脚共用同一个窗口） */
-function openConsult(): void {
-  openConsultPanel();
-}
-
-/** 首页热门课程展示上限：与「所有课程」页同源，只取第一页前 5 门 */
-const HOME_COURSE_LIMIT = 5;
-
-/** 课程加载中的骨架卡片数量 */
-const COURSE_SKELETON = 3;
-
-const banners = portalBanners;
-const capabilities = portalCapabilities;
-const teachers = portalTeachers;
-
-const courses = ref<MbzEduCourseItem[]>([]);
-const coursesLoading = ref<boolean>(true);
-const coursesError = ref<string>("");
-
-/**
- * 拉取热门课程：与「所有课程」页调用同一公开接口 fetchFrontCourseList。
- * 接口返回超过 5 门时前端再截一次，只展示前 5 门；不足 5 门按实际数量展示；
- * 加载失败只在本区块给一行提示，不影响首页其它内容（门户是获客页，不阻断访客）。
- */
-async function loadCourses(): Promise<void> {
-  coursesLoading.value = true;
-  coursesError.value = "";
+let version = 0;
+let hasCatalog = false;
+let hasFeatured = false;
+async function loadCourses() {
+  const request = ++version;
+  const isFeatured = featured.value;
+  loading.value = false;
+  loadError.value = "";
+  if (isFeatured ? hasFeatured : hasCatalog) return;
+  loading.value = true;
   try {
-    const result = await fetchFrontCourseList(1, HOME_COURSE_LIMIT);
-    courses.value = result.items.slice(0, HOME_COURSE_LIMIT);
+    const size = isFeatured ? 5 : 100;
+    const first = await fetchFrontCourseList(1, size);
+    if (request !== version) return;
+    if (isFeatured) {
+      recommended.value = first.items.slice(0, 5).map(publicCourse);
+      hasFeatured = true;
+    } else {
+      const items = [...first.items];
+      for (let index = 2; index <= first.pages && items.length < first.total; index++) {
+        const next = await fetchFrontCourseList(index, size);
+        if (request !== version) return;
+        if (!next.items.length) break;
+        items.push(...next.items);
+      }
+      catalog.value = items.map(publicCourse);
+      hasCatalog = true;
+    }
   } catch (error) {
-    courses.value = [];
-    coursesError.value =
-      error instanceof MbzEduApiError ? error.message : "课程加载失败，请稍后重试";
+    if (request !== version) return;
+    loadError.value = error instanceof MbzEduApiError ? error.message : "暂时无法刷新课程";
+    if (isFeatured) recommended.value = courses.slice(0, 5);
   } finally {
-    coursesLoading.value = false;
+    if (request === version) loading.value = false;
   }
 }
+watch(featured, loadCourses, { immediate: true });
 
-onMounted(() => {
-  void loadCourses();
+watch(() => route.fullPath, () => {
+  page.value = 1;
+  if (keyword.value || !expanded.value) filter.value = "";
 });
+function changeFilter(value: string) {
+  filter.value = value;
+  page.value = 1;
+}
+function toCourses() {
+  document.getElementById("courses")?.scrollIntoView?.({ block: "start" });
+}
+function toggleAll() {
+  void router.push({ path: "/", hash: "#courses", query: expanded.value ? {} : { all: "1" } });
+}
+function consult(course: PublicCourse) {
+  selected.value = null;
+  openConsultPanel("我想了解《" + course.name + "》，这门课适合什么基础的学员？");
+}
 </script>
 
 <style scoped>
-/* ---------- Hero ---------- */
-.portal-hero {
-  background: var(--surface);
+.landing { padding: 25px 0 64px; }
+.portal-hero { background: #daf6ef; position: relative; overflow: hidden; isolation: isolate; border-radius: 24px; display: flex; align-items: center; min-height: clamp(340px, 27.5vw, 386px); }
+.hero-scene { position: absolute; z-index: -1; right: 0; bottom: 0; width: auto; height: 100%; max-width: 95%; mask-image: linear-gradient(to right, transparent, black 16%); }
+.hero-copy { padding: 32px 5.3%; }
+.hero-copy h1 { font-size: clamp(42px, 4.15vw, 58px); font-weight: 800; line-height: 1.24; letter-spacing: -.035em; color: #132b39; }
+.hero-copy em { font-style: normal; color: var(--brand); position: relative; white-space: nowrap; }
+.hero-copy em svg { position: absolute; width: 100%; height: .28em; bottom: -.16em; left: 0; }
+.hero-copy p { color: #3f5a5e; font-weight: 450; font-size: clamp(14px, 1.15vw, 17px); margin: 24px 0 28px; }
+.portal-hero__actions { display: flex; gap: 14px; }
+.portal-hero__actions .action { min-height: 48px; font-size: 16px; gap: 10px; padding-inline: 24px; }
+.portal-hero__actions .action--light { border-color: #9acec2; background: #ffffffd4; color: var(--brand-dark); }
+.portal-hero__actions .action--light:hover { border-color: var(--brand); background: white; }
+.block { margin-top: 48px; }
+#courses { margin-top: 38px; }
+.section-heading { margin-bottom: 22px; }
+.course-heading { justify-content: flex-start; gap: clamp(22px, 3.2vw, 50px); }
+.categories { display: flex; gap: 6px; }
+.short-label { display: none; }
+.categories button { font-size: 14px; color: var(--ink-2); padding: 7px 16px; border-radius: 20px; white-space: nowrap; }
+.categories button:hover { color: var(--brand); background: var(--surface-2); }
+.categories [aria-pressed="true"] { color: var(--brand-dark); font-weight: 650; background: var(--tint); }
+.more-courses { margin-left: auto; color: var(--ink-2); font-weight: 500; }
+.more-courses svg { width: 14px; }
+.query { color: var(--ink-2); margin: -6px 0 18px; overflow-wrap: anywhere; }
+.empty-results { padding: 36px; color: var(--ink-2); text-align: center; }
+.empty-results button { margin-top: 18px; }
+.pager { justify-content: center; margin-top: 24px; }
+.course-notice { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; color: var(--ink-2); font-size: 14px; }
+@media (min-width: 1120px) {
+  .course-grid.featured { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
+  .featured .course-info { padding: 14px 12px; }
+  .featured .course-info h3 { font-size: clamp(15px, 1.25vw, 16px); }
+  .featured .meta-line { font-size: 12px; gap: 5px; }
 }
-
-.portal-hero__carousel :deep(.el-carousel__indicator) {
-  background-color: transparent;
+@media (max-width: 1119px) {
+  .course-grid.featured { display: flex; overflow-x: auto; scroll-snap-type: x proximity; padding: 6px 3px 14px; margin: -6px -3px 0; }
+  .featured .course-card { flex: 0 0 clamp(205px, 27%, 264px); scroll-snap-align: start; }
 }
-
-.portal-hero__carousel :deep(.el-carousel__button) {
-  background-color: var(--border);
+.course-card { border-radius: 16px; position: relative; background: white; box-shadow: 0 3px 14px #1d415409, 0 0 0 1px #16283912; transition: box-shadow .2s,transform .2s; }
+.course-card:hover, .course-card:focus-within { box-shadow: 0 9px 24px #19394417, 0 0 0 1px #167a6520; transform: translateY(-3px); }
+.course-card .course-art { border-radius: 16px 16px 0 0; }
+.course-info { padding: 16px 17px 17px; }
+.course-info h3 { font-size: clamp(16px, 1.25vw, 18px); letter-spacing: -.015em; margin-bottom: 10px; }
+.course-info h3 button { text-align: left; overflow-wrap: anywhere; text-wrap: balance; }
+.course-info h3 button:hover { color: var(--brand); }
+.course-info h3 button::after { content: ""; position: absolute; inset: 0; border-radius: 16px; }
+.meta-line i { width: 3px; height: 3px; background: #a5b0b7; border-radius: 50%; }
+.time { display: flex; gap: 4px; align-items: center; margin-left: auto; }
+.course-card__btn { pointer-events: none; display: inline-flex; align-items: center; gap: 5px; color: var(--brand-dark); background: #fffffff2; border-radius: 18px; font-size: 13px; padding: 6px 12px; position: absolute; right: 10px; top: 10px; opacity: 0; }
+.course-card__btn svg { width: 16px; }
+.course-card:hover .course-card__btn, .course-card:focus-within .course-card__btn { opacity: 1; pointer-events: auto; }
+.course-card__btn:hover { background: var(--brand); color: white; }
+.routes { display: grid; grid-template-columns: 220px 1fr; gap: 34px; background: #f2f9f8; padding: 30px 36px; border-radius: 18px; }
+.route-list { display: grid; gap: 6px; align-content: center; }
+.route-list button { display: flex; align-items: center; justify-content: space-between; border-radius: 12px; padding: 11px 18px; color: var(--ink-2); font-weight: 600; }
+.route-list svg { width: 16px; }
+.route-list [aria-pressed=true] { color: white; background: var(--brand); }
+.route-content { align-self: center; }
+.route-content h3 { font-size: 18px; }
+.route-content ol { list-style: none; display: flex; flex-wrap: wrap; padding: 0; margin: 22px 0; gap: 10px; }
+.route-content li button { font-size: 14px; padding: 10px 14px; border-radius: 9px; background: white; border: 1px solid var(--border-soft); }
+.route-content li button:hover { border-color: var(--brand); }
+.route-content li span { font-weight: 700; color: var(--brand); padding-right: 8px; }
+.help { display: grid; grid-template-columns: minmax(255px, 1fr) 2.2fr; gap: 30px; }
+.help-intro h2 { font-size: clamp(21px, 2.1vw, 27px); }
+.help-intro p { margin-top: 10px; font-size: 14px; color: var(--ink-2); }
+.faq-list { border-top: 1px solid var(--border-soft); }
+.faq-list details { border-bottom: 1px solid var(--border-soft); }
+.faq-list summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; font-weight: 600; padding: 17px 0; }
+.faq-list summary::-webkit-details-marker { display: none; }
+.faq-list summary svg { width: 17px; flex-shrink: 0; color: var(--ink-3); }
+.faq-list details[open] svg { transform: rotate(180deg); }
+.faq-list details[open] summary, .faq-list summary:hover { color: var(--brand); }
+.faq-list p { max-width: 48em; color: var(--ink-2); font-size: 15px; line-height: 1.9; padding-bottom: 22px; }
+.portal-cta__actions p { font-size: 14px; margin-top: 6px; color: var(--ink-2); }
+.portal-cta__actions { margin-top: 52px; display: flex; align-items: center; justify-content: space-between; padding: 34px 44px; background: #fff5d9; border-radius: 18px; }
+.portal-cta__actions h2 { font-size: 22px; }
+.catalog-dialog .summary { line-height: 1.9; font-size: 15px; }
+.catalog-dialog .course-art { border-radius: 12px; }
+.catalog-dialog .meta-line { margin: 20px 0 6px; }
+.dialog-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: flex-end; margin-top: 22px; }
+@media (min-width: 831px) and (max-width: 1060px) {
+  .course-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .course-info { padding: 13px; }
+  .meta-line { font-size: 12px; }
+  .time { flex-basis: 100%; }
 }
-
-.portal-hero__carousel :deep(.el-carousel__indicator.is-active .el-carousel__button) {
-  background-color: var(--ink);
+@media (max-width: 1060px) {
+  .portal-hero { min-height: 310px; }
+  .hero-scene { height: auto; width: 90%; mask-image: linear-gradient(to bottom, transparent, black 8%); }
+  .hero-copy { padding: 28px 4%; }
+  .hero-copy p { max-width: 21em; margin: 18px 0 22px; }
+  .portal-hero__actions .action { min-height: 43px; padding-inline: 17px; font-size: 14px; }
+  .categories { gap: 2px; }
+  .categories button { padding-inline: 11px; }
 }
-
-.portal-hero__slide {
-  display: flex;
-  align-items: center;
-  height: 100%;
-}
-
-.portal-hero__slide--light {
-  background: var(--surface-2);
-}
-
-.portal-hero__slide--dark {
-  background: var(--dark);
-  color: var(--ink-invert);
-}
-
-.portal-hero__slide--accent {
-  background: var(--surface);
-}
-
-/* ---------- Hero 配图（可选）：图上叠一层遮罩保证标题可读 ---------- */
-.portal-hero__slide.has-image {
-  position: relative;
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
-}
-
-.portal-hero__slide.has-image::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-}
-
-.portal-hero__slide--dark.has-image::before {
-  background: var(--scrim-dark);
-}
-
-.portal-hero__slide--light.has-image::before {
-  background: var(--scrim-light);
-}
-
-.portal-hero__slide--accent.has-image {
-  color: var(--ink-invert);
-}
-
-.portal-hero__slide--accent.has-image::before {
-  background: var(--scrim-accent);
-}
-
-/* 蓝色配图上：副标题与链接统一用近白（蓝底白字 5.6:1），不再用浅底链接蓝 */
-.portal-hero__slide--accent.has-image .portal-hero__subtitle,
-.portal-hero__slide--accent.has-image .portal-hero__link,
-.portal-hero__slide--accent.has-image .portal-hero__link:hover {
-  color: var(--ink-invert);
-}
-
-.portal-hero__slide--accent.has-image .portal-hero__link:hover {
-  opacity: 0.86;
-}
-
-.portal-hero__slide.has-image .portal-hero__inner {
-  position: relative;
-  z-index: 1;
-}
-
-.portal-hero__inner {
-  text-align: center;
-}
-
-.portal-hero__title {
-  margin: 0 0 14px;
-  font-size: clamp(40px, 5.4vw, 68px);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.05;
-  text-wrap: balance;
-}
-
-.portal-hero__subtitle {
-  margin: 0 auto 22px;
-  max-width: 680px;
-  font-size: 21px;
-  font-weight: 400;
-  line-height: 1.45;
-  color: var(--ink-2);
-  text-wrap: pretty;
-}
-
-.portal-hero__slide--dark .portal-hero__subtitle {
-  color: var(--ink-invert-2);
-}
-
-.portal-hero__actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 28px;
-}
-
-.portal-hero__link {
-  font-size: 19px;
-}
-
-.portal-hero__slide--dark .portal-hero__link {
-  color: var(--link-dark);
-}
-
-.portal-hero__slide--dark .portal-hero__link:hover {
-  color: var(--link-dark-hover);
-}
-
-/* ---------- 能力卡 ---------- */
-.capability-card__body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  padding: var(--space-6) var(--space-5) var(--space-5);
-}
-
-.capability-card__title {
-  margin: 0 0 8px;
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--ink);
-}
-
-.capability-card__summary {
-  margin: 0 0 14px;
-  min-height: 44px;
-}
-
-.capability-card__points {
-  margin: 0 0 16px;
-  padding: 0;
-  list-style: none;
-}
-
-.capability-card__point {
-  position: relative;
-  padding-left: 16px;
-  margin-bottom: 8px;
-  font-size: 13px;
-  color: var(--ink-2);
-  line-height: 1.6;
-}
-
-.capability-card__point::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 8px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--blue);
-}
-
-.capability-card__link {
-  margin-top: auto;
-  align-self: flex-start;
-  font-size: 15px;
-}
-
-/* ---------- 热门课程：卡片复用 CourseCard，这里只管布局与三态 ---------- */
-/* 整组课程占页面宽约 80%（超宽屏封顶 1600px），标题、卡片与入口共用同一容器对齐 */
-.portal-home__courses-container {
-  width: 80%;
-  max-width: 1600px;
-}
-
-.portal-home__courses {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: var(--space-6);
-}
-
-.portal-home__course-skeleton {
-  height: 280px;
-  border-radius: var(--radius-card);
-  background: var(--surface-3);
-  animation: portal-home-pulse 1.4s ease-in-out infinite;
-}
-
-@keyframes portal-home-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.55;
-  }
-}
-
-.portal-home__course-notice {
-  margin: 0;
-  padding: var(--space-5);
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  font-size: 14px;
-  line-height: 1.6;
-  color: var(--ink-2);
-}
-
-.portal-home__course-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-5);
-  margin-top: var(--space-4);
-}
-
-.portal-courses__consult {
-  font-size: 15px;
-}
-
-/* ---------- 名师卡片 ---------- */
-.teacher-card {
-  padding: 28px 12px;
-  text-align: center;
-}
-
-.teacher-card__avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 76px;
-  height: 76px;
-  margin-bottom: 14px;
-  border-radius: 50%;
-  background: var(--surface-3);
-  box-shadow: 0 0 0 1px var(--border-soft);
-  color: var(--ink);
-  font-size: 26px;
-  font-weight: 500;
-  overflow: hidden;
-}
-
-/* 头像配图（可选）：裁成圆形，缺省时回退到 initials 文字头像 */
-.teacher-card__photo {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.teacher-card__name {
-  margin: 0 0 6px;
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
-.teacher-card__title {
-  margin: 0 0 8px;
-}
-
-.teacher-card__meta {
-  margin: 0;
-}
-
-/* ---------- 行动召唤 ---------- */
-.portal-cta__inner {
-  text-align: center;
-}
-
-.portal-cta__title {
-  margin: 0 0 12px;
-  font-size: clamp(28px, 3.4vw, 40px);
-  font-weight: 600;
-  letter-spacing: -0.015em;
-}
-
-.portal-cta__sub {
-  margin: 0 auto 24px;
-  max-width: 620px;
-  font-size: 18px;
-  color: var(--ink-invert-2);
-}
-
-.portal-cta__actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 28px;
-}
-
-.portal-cta__link {
-  font-size: 19px;
-  color: var(--link-dark);
-}
-
-.portal-cta__link:hover {
-  color: var(--link-dark-hover);
-}
-
-@media (max-width: 1280px) {
-  .portal-hero__title {
-    font-size: 44px;
-  }
-
-  .portal-home__courses {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-/* 平板：课程区恢复满宽两列，避免 80% 版心下三列过窄 */
-@media (max-width: 1024px) {
-  .portal-home__courses-container {
-    width: 100%;
-    max-width: 100%;
-  }
-
-  .portal-home__courses {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-/* 小屏下压缩 Hero 高度（el-carousel 高度是行内样式，需 !important 覆盖） */
 @media (max-width: 900px) {
-  .portal-hero__carousel :deep(.el-carousel__container) {
-    height: 360px !important;
-  }
+  .course-heading { flex-wrap: wrap; gap: 14px; }
+  .categories { order: 3; width: 100%; flex-wrap: wrap; }
+  .routes { grid-template-columns: 160px 1fr; padding: 22px; gap: 20px; }
+  .help { grid-template-columns: minmax(0,1fr); gap: 16px; }
 }
-
-@media (max-width: 640px) {
-  .portal-hero__carousel :deep(.el-carousel__container) {
-    height: 300px !important;
-  }
-
-  .portal-hero__title {
-    font-size: 32px;
-  }
-
-  .portal-hero__subtitle {
-    font-size: 17px;
-  }
-
-  .portal-hero__actions {
-    flex-wrap: wrap;
-    gap: 14px 24px;
-  }
-
-  .portal-hero__link {
-    font-size: 16px;
-  }
-
-  /* 单列布局下不再需要为卡片等高预留的最小高度 */
-  .capability-card__summary {
-    min-height: 0;
-  }
-
-  .portal-home__courses {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .portal-home__course-actions {
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    gap: 14px 24px;
-  }
-
-  .teacher-card {
-    padding: var(--space-5) var(--space-3);
-  }
-
-  .portal-cta__actions {
-    flex-wrap: wrap;
-    gap: 14px 24px;
-  }
-
-  .portal-cta__link {
-    font-size: 17px;
-  }
+@media (max-width: 760px) {
+  .landing { padding: 16px 0 36px; }
+  .portal-hero { align-items: flex-start; border-radius: 18px; }
+  .hero-copy { width: 100%; padding: 26px 5% 23%; }
+  .hero-copy h1 { font-size: 37px; }
+  .hero-copy p { max-width: 16em; margin: 16px 0; text-wrap: balance; }
+  .hero-scene { width: 102%; max-width: none; mask-image: linear-gradient(to right, transparent 32%, black 53%), linear-gradient(to bottom, transparent, black 16%); mask-composite: intersect; }
+  .block, #courses { margin-top: 30px; }
+  .section-heading { margin-bottom: 16px; }
+  .portal-cta__actions { flex-direction: column; align-items: flex-start; gap: 18px; padding: 26px; }
+  .routes { display: block; padding: 18px; }
+  .route-list { display: flex; margin-bottom: 22px; gap: 5px; }
+  .route-list button { justify-content: center; flex: 1; white-space: nowrap; font-size: 14px; padding: 8px 0; }
+  .route-list svg { display: none; }
+  .route-content h3 { font-size: 16px; }
+  .route-content ol { flex-direction: column; gap: 8px; margin: 14px 0; }
+  .route-content li button { text-align: left; width: 100%; }
+}
+@media (min-width: 571px) and (max-width: 650px) {
+  .categories button { padding-inline: 8px; }
+}
+@media (max-width: 570px) {
+  .hero-copy { width: 100%; padding: 26px 12px 54%; text-align: center; }
+  .hero-copy h1 { font-size: clamp(24px,7.4vw,36px); line-height: 1.4; }
+  .hero-copy h1 br { display: none; }
+  .hero-scene { width: 158%; mask-image: linear-gradient(to bottom, transparent, black 8%); }
+  .hero-copy p { max-width: none; font-size: 13px; margin: 15px 0; }
+  .portal-hero__actions { justify-content: center; gap: 10px; }
+  .portal-hero__actions .action { font-size: 14px; padding-inline: 14px; gap: 5px; min-height: 40px; }
+  .categories { justify-content: space-between; }
+  .categories button { font-size: clamp(13px, 3.5vw, 14px); padding-inline: clamp(6px, 2vw, 11px); }
+  .categories .full-label { display: none; }
+  .categories .short-label { display: inline; }
+  .course-info { padding: 12px; }
+  .course-info h3 { font-size: 15px; margin-bottom: 8px; }
+  .meta-line { font-size: 12px; gap: 4px; }
+  .time { flex-basis: 100%; }
+  .course-card__btn { display: none; }
+  .faq-list summary { font-size: 15px; }
+  .faq-list p { font-size: 14px; }
+}
+@media (max-width: 380px) {
+  .course-info { padding: 11px 9px; }
+  .course-info h3 { font-size: 14px; }
+  .categories button { padding-inline: 5px; }
 }
 </style>

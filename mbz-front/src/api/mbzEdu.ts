@@ -20,6 +20,7 @@
  */
 
 import axios from "axios";
+import { parseCourseJson } from "@/utils/courseJson";
 
 /** 码帮主学院站点根地址（可用 VITE_MBZ_EDU_BASE 覆盖，默认线上 https://www.mbz-edu.cn） */
 export const MBZ_EDU_BASE_URL = import.meta.env.VITE_MBZ_EDU_BASE ?? "https://www.mbz-edu.cn";
@@ -110,7 +111,7 @@ export function readMemberInfo(body: unknown): MbzEduMemberInfo | null {
     return null;
   }
   return {
-    id: typeof userInfo.id === "string" ? userInfo.id : undefined,
+    id: typeof userInfo.id === "string" || Number.isSafeInteger(userInfo.id) ? String(userInfo.id) : undefined,
     nickname: typeof userInfo.nickname === "string" ? userInfo.nickname : undefined,
     mobile: typeof userInfo.mobile === "string" ? userInfo.mobile : undefined,
     avatar: typeof userInfo.avatar === "string" ? userInfo.avatar : undefined,
@@ -120,7 +121,9 @@ export function readMemberInfo(body: unknown): MbzEduMemberInfo | null {
 
 const client = axios.create({
   baseURL: MBZ_EDU_BASE_URL,
-  timeout: 30_000,
+  timeout: 15_000,
+  // 课程与学员的雪花 ID 必须在 JSON.parse 前转为字符串。
+  transformResponse: [value => typeof value === "string" && value ? parseCourseJson(value) : value],
   headers: { "Content-Type": "application/json" }
 });
 
@@ -187,8 +190,8 @@ export interface MbzEduCourseItem {
   title: string;
   /** 封面图地址（对方 OSS 绝对地址） */
   cover: string;
-  /** 售价，单位元；0 表示免费 */
-  price: number;
+  /** 售价单位为元。0 表示免费，缺少价格按 null 处理。 */
+  price: number | null;
   /** 课时数 */
   lessonNum: number;
   /** 总时长，浮点秒（D-15，不取整） */
@@ -225,7 +228,8 @@ export class MbzEduApiError extends Error {
 
 /** 登录凭证是否已过期（页面据此提示重新登录） */
 export function isTokenExpired(error: unknown): boolean {
-  return error instanceof MbzEduApiError && error.code === MBZ_EDU_TOKEN_EXPIRED_CODE;
+  if (error instanceof MbzEduApiError) return error.code === MBZ_EDU_TOKEN_EXPIRED_CODE || error.code === 40100;
+  return axios.isAxiosError(error) && (error.response?.status === 401 || error.response?.status === 403);
 }
 
 function readNumber(value: unknown, fallback = 0): number {
@@ -241,7 +245,7 @@ function readExternalId(value: unknown): string {
   if (typeof value === "string") {
     return value;
   }
-  if (typeof value === "number" && Number.isFinite(value)) {
+  if (typeof value === "number" && Number.isSafeInteger(value)) {
     return String(value);
   }
   return "";
@@ -255,25 +259,28 @@ export function readCourseItem(raw: unknown): MbzEduCourseItem | null {
   if (!isRecord(raw)) {
     return null;
   }
-  const id = readExternalId(raw.id);
-  const title = readString(raw.title);
+  // 已购列表可能以订单包裹课程。这里与练习页使用同一个课程 ID。
+  const nested = raw.course ?? raw.courseInfo ?? raw.courseVo ?? raw.courseModel;
+  const course = isRecord(nested) ? nested : raw;
+  const id = readExternalId(raw.courseId ?? course.id ?? raw.id);
+  const title = readString(course.title ?? raw.courseTitle).trim();
   if (id.length === 0 || title.length === 0) {
     return null;
   }
   return {
     id,
     title,
-    cover: readString(raw.cover),
-    price: readNumber(raw.price),
-    lessonNum: readNumber(raw.lessonNum),
-    duration: readNumber(raw.duration),
-    buyCount: readNumber(raw.buyCount),
-    viewCount: readNumber(raw.viewCount),
-    description: readString(raw.description),
-    teacherId: readExternalId(raw.teacherId),
-    subjectId: readExternalId(raw.subjectId),
-    subjectParentId: readExternalId(raw.subjectParentId),
-    gmtCreate: readString(raw.gmtCreate)
+    cover: readString(course.cover),
+    price: typeof course.price === "number" && Number.isFinite(course.price) && course.price >= 0 ? course.price : null,
+    lessonNum: readNumber(course.lessonNum),
+    duration: readNumber(course.duration),
+    buyCount: readNumber(course.buyCount),
+    viewCount: readNumber(course.viewCount),
+    description: readString(course.description),
+    teacherId: readExternalId(course.teacherId),
+    subjectId: readExternalId(course.subjectId),
+    subjectParentId: readExternalId(course.subjectParentId),
+    gmtCreate: readString(course.gmtCreate)
   };
 }
 
@@ -294,13 +301,7 @@ export function readCoursePage(body: unknown): MbzEduCoursePage {
   if (data === null) {
     throw new MbzEduApiError(code, "课程服务返回格式异常，请稍后重试");
   }
-  const rawItems = Array.isArray(data.items)
-    ? data.items
-    : Array.isArray(data.records)
-      ? data.records
-      : Array.isArray(data.list)
-        ? data.list
-        : [];
+  const rawItems = [data, data.items, data.records, data.list].find(Array.isArray) ?? [];
   const items = rawItems
     .map((raw) => readCourseItem(raw))
     .filter((item): item is MbzEduCourseItem => item !== null);

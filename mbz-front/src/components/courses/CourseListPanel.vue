@@ -1,13 +1,8 @@
-<!--
-  课程列表面板（组长维护）：所有课程页与我的课程页共用。
-  统一承接 loading / empty / error 三态与分页，页面本身只负责挂在哪个路由上。
-  只展示课程列表：卡片不跳转，不涉及视频。
--->
 <template>
   <section class="course-panel">
     <header class="course-panel__head">
       <div class="course-panel__head-text">
-        <h2 class="course-panel__title">{{ title }}</h2>
+        <h1 class="page-heading">{{ title }}</h1>
         <p class="course-panel__sub">{{ subtitle }}</p>
       </div>
       <span v-if="showCount" class="course-panel__count">共 {{ total }} 门课程</span>
@@ -21,6 +16,7 @@
       <p class="course-panel__state-text">{{ errorMessage }}</p>
       <el-button v-if="tokenExpired" type="primary" @click="handleRelogin">重新登录</el-button>
       <el-button v-else type="primary" @click="handleRetry">重试</el-button>
+      <router-link v-if="scope === 'all'" class="text-link" to="/?all=1#courses">浏览公开课程目录 →</router-link>
     </div>
 
     <div v-else-if="items.length === 0" class="course-panel__state">
@@ -31,7 +27,7 @@
     </div>
 
     <div v-else class="course-panel__grid">
-      <CourseCard v-for="course in items" :key="course.id" :course="course" />
+      <CourseCard v-for="course in items" :key="course.id" :course="course" :scope="props.scope" />
     </div>
 
     <el-pagination
@@ -40,7 +36,8 @@
       :current-page="page"
       :page-size="pageSize"
       :total="total"
-      layout="prev, pager, next, total"
+      :pager-count="5"
+      layout="prev, pager, next"
       @current-change="handlePageChange"
     />
   </section>
@@ -60,7 +57,7 @@ import {
   type MbzEduCourseItem
 } from "@/api/mbzEdu";
 import { usePortalStore } from "@/stores/portal";
-import type { CourseListPanelProps } from "@/types";
+import type { CourseListPanelProps } from "@/types/course";
 
 /**
  * 课程列表面板（组长维护）。
@@ -70,7 +67,6 @@ import type { CourseListPanelProps } from "@/types";
  * - 三态齐备：加载中（骨架）→ 空（el-empty）→ 出错（提示 + 重试 / 重新登录）；
  * - 我的课程凭证过期（code 20081）时给「重新登录」，由用户自己点，不自动踢出登录态；
  * - 分页每页 12 条，与对方站点一致；翻页只换页码，不改其它状态；
- * - 边界：面板只渲染课程列表，不跳转、不播放，也不获取视频列表。
  */
 const props = defineProps<CourseListPanelProps>();
 
@@ -91,7 +87,7 @@ const tokenExpired = ref<boolean>(false);
 
 const title = computed<string>(() => (props.scope === "mine" ? "我的课程" : "所有课程"));
 
-const subtitle = computed<string>(() => (props.scope === "mine" ? "你已购的课程" : "平台在售课程"));
+const subtitle = computed<string>(() => (props.scope === "mine" ? "选择已学课程，开始练习或检查章节掌握情况。" : "浏览平台在售课程，按兴趣了解课程内容。"));
 
 const emptyText = computed<string>(() =>
   props.scope === "mine" ? "还没有已购课程" : "暂无课程"
@@ -105,7 +101,9 @@ const showPagination = computed<boolean>(
   () => !loading.value && errorMessage.value.length === 0 && total.value > pageSize
 );
 
+let revision = 0;
 async function load(): Promise<void> {
+  const request = ++revision;
   loading.value = true;
   errorMessage.value = "";
   tokenExpired.value = false;
@@ -114,16 +112,18 @@ async function load(): Promise<void> {
       props.scope === "mine"
         ? await fetchMyCourseList(page.value, pageSize, portal.token)
         : await fetchFrontCourseList(page.value, pageSize);
+    if (request !== revision) return;
     items.value = result.items;
     total.value = result.total;
   } catch (error) {
+    if (request !== revision) return;
     items.value = [];
     total.value = 0;
     tokenExpired.value = isTokenExpired(error);
-    errorMessage.value =
-      error instanceof MbzEduApiError ? error.message : "课程加载失败，请稍后重试";
+    errorMessage.value = error instanceof MbzEduApiError ? error.message
+      : tokenExpired.value ? "登录凭证已过期，请重新登录" : "课程加载失败，请稍后重试";
   } finally {
-    loading.value = false;
+    if (request === revision) loading.value = false;
   }
 }
 
@@ -132,6 +132,7 @@ function handlePageChange(next: number): void {
     return;
   }
   page.value = next;
+  window.scrollTo(0, 0);
   void load();
 }
 
@@ -146,7 +147,7 @@ function handleRelogin(): void {
 }
 
 watch(
-  () => props.scope,
+  [() => props.scope, () => props.scope === "mine" ? portal.token : ""],
   () => {
     page.value = 1;
     void load();
@@ -172,17 +173,10 @@ onMounted(() => {
   gap: var(--space-4);
 }
 
-.course-panel__title {
-  margin: 0 0 var(--space-1);
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.012em;
-  color: var(--ink);
-}
-
 .course-panel__sub {
   margin: 0;
-  font-size: 13px;
+  margin-top: 10px;
+  font-size: 14px;
   line-height: 1.5;
   color: var(--ink-3);
 }
@@ -196,7 +190,7 @@ onMounted(() => {
 
 .course-panel__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));
   gap: var(--space-5);
 }
 

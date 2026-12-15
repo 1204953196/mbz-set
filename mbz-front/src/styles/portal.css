@@ -1,229 +1,51 @@
-/**
- * 门户主题层（组长维护）
- * ------------------------------------------------------------------
- * 视觉基准：https://www.apple.com.cn/
- * 基调：中性黑白灰 + 单一强调蓝 + 大留白 + 大字号 + 细发丝线，
- *      链接用蓝色 + 右尖括号（›），按钮用胶囊形。
- * 作用域：**门户官网壳**内的页面（门户首页 / 与登录页 /login）。
- *        本文件的 .portal-* 为门户官网专用类名（前缀即作用域标记）；
- *        登录后应用壳（工作台 /home 与对话 / 练习 / 考试 / 学情）
- *        走 layouts/DefaultLayout.vue 与 styles/tokens.css 的全局变量。
- *
- * 铁律：颜色、圆角、阴影、动效一律取自 styles/tokens.css 的全局变量，
- *      本文件不新增色值（除主题专属的深/浅底），禁止页面内各写一套。
- */
-
-.portal-root {
-  background: var(--surface);
-  color: var(--ink);
-  font-family: var(--font-sans);
+*, *::before, *::after { box-sizing: border-box; }
+body { line-height: 1.55; }
+button, input, textarea, select { color: inherit; font: inherit; }
+button { background: none; border: none; padding: 0; cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+button, a { -webkit-tap-highlight-color: transparent; }
+h1, h2, h3, h4, p { margin: 0; }
+h1, h2, h3, h4 { line-height: 1.36; }
+a,button { transition: color .18s, background-color .18s, border-color .18s, box-shadow .18s, transform .18s; }
+.portal-container { width: min(var(--container), 91%); margin-inline: auto; }
+.portal-main section[id] { scroll-margin-top: calc(var(--nav-height) + 22px); }
+.portal-root { min-height: 100dvh; display: flex; flex-direction: column; }
+.portal-main { flex: 1; }
+.action, .text-link { display: inline-flex; justify-content: center; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
+.action {
+  font-size: 15px; min-height: 44px; padding: 0 22px;
+  border-radius: 11px; color: white; background: var(--brand); border: 1px solid transparent;
 }
-
-/* ---------- 版心与栅格 ---------- */
-.portal-container {
-  /* width:100% + 左右内边距必须按 border-box 计算，否则窄屏下比视口宽出一截 */
-  box-sizing: border-box;
-  width: 100%;
-  max-width: var(--container);
-  margin: 0 auto;
-  padding: 0 var(--space-5);
+.action:hover { background: var(--brand-dark); color: white; transform: translateY(-1px); }
+.action:active { transform: translateY(0); }
+.action:disabled { opacity: .6; }
+.action--light { color: var(--ink); background: white; border-color: var(--border); }
+.action--light:hover { background: var(--tint); color: var(--brand-dark); border-color: var(--brand); }
+.action--small { font-size: 14px; min-height: 38px; padding-inline: 18px; border-radius: 9px; }
+.action svg, .text-link svg, .icon-button svg, .meta-line svg { width: 1.18em; height: 1.18em; flex-shrink: 0; }
+.text-link { color: var(--link); gap: 5px; font-size: 14px; }
+.text-link:hover { color: var(--brand-dark); }
+.icon-button { width: 36px; height: 36px; border-radius: 9px; display: inline-grid; place-items: center; flex-shrink: 0; }
+.icon-button:hover { background: var(--surface-2); color: var(--brand); }
+.section-heading { display: flex; justify-content: space-between; gap: 16px; align-items: center; }
+.section-heading h2 { font-size: clamp(21px, 2.1vw, 27px); letter-spacing: -.02em; }
+.meta-line { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-3); flex-wrap: wrap; }
+.meta-line svg { font-size: 13px; }
+.course-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 22px; }
+.page-heading { font-size: clamp(23px, 2.1vw, 30px); letter-spacing: -.02em; }
+.sheet { background: white; border: 1px solid var(--border-soft); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
+@media (max-width: 1060px) {
+  .course-grid { gap: 16px; grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
-
-.portal-section {
-  padding: 96px 0;
+@media (max-width: 830px) {
+  .course-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
-
-.portal-section--soft {
-  background: var(--surface-2);
+@media (max-width: 660px) {
+  :root { --nav-height: 60px; }
+  .portal-container { width: calc(100% - 32px); }
+  .course-grid { gap: 14px; }
+  .action { padding-inline: 15px; min-height: 42px; font-size: 14px; }
+  .action--small { min-height: 36px; padding-inline: 14px; }
+  .section-heading { gap: 10px; }
 }
-
-.portal-section--gray {
-  background: var(--surface-2);
-}
-
-.portal-section--dark {
-  background: var(--dark);
-  color: var(--ink-invert);
-}
-
-.portal-section__head {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-12);
-  text-align: center;
-}
-
-.portal-section__title {
-  margin: 0;
-  font-size: clamp(30px, 3.6vw, 44px);
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  line-height: 1.1;
-  color: inherit;
-  text-wrap: balance;
-}
-
-.portal-section__title em {
-  color: var(--link);
-  font-style: normal;
-}
-
-.portal-section--dark .portal-section__title em {
-  color: var(--link-dark);
-}
-
-.portal-section__sub {
-  margin: 0;
-  max-width: 720px;
-  font-size: 19px;
-  font-weight: 400;
-  line-height: 1.5;
-  color: var(--ink-2);
-  text-wrap: balance;
-}
-
-.portal-section--dark .portal-section__sub {
-  color: var(--ink-invert-2);
-}
-
-.portal-section__more {
-  font-size: 17px;
-  color: var(--link);
-  white-space: nowrap;
-}
-
-.portal-section__more::after {
-  content: "›";
-  margin-left: 4px;
-}
-
-.portal-grid {
-  display: grid;
-  gap: var(--space-5);
-}
-
-.portal-grid--4 {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.portal-grid--3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.portal-grid--2 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-/* ---------- 链接式行动点（Apple 风格：蓝色文字 + 右尖括号） ---------- */
-.portal-link {
-  display: inline-flex;
-  align-items: center;
-  border: none;
-  background: none;
-  padding: 0;
-  font-family: inherit;
-  font-size: 17px;
-  line-height: 1.4;
-  color: var(--link);
-  cursor: pointer;
-  border-radius: var(--radius-tag);
-}
-
-.portal-link::after {
-  content: "›";
-  margin-left: 4px;
-  transition: transform var(--duration-fast) var(--ease-out);
-}
-
-.portal-link:hover {
-  color: var(--blue-hover);
-}
-
-@media (hover: hover) {
-  .portal-link:hover::after {
-    transform: translateX(3px);
-  }
-}
-
-/* ---------- 卡片 ---------- */
-.portal-card {
-  display: flex;
-  flex-direction: column;
-  background: var(--surface);
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-card);
-  overflow: hidden;
-  transition: transform var(--duration-base) var(--ease-out),
-    box-shadow var(--duration-base) var(--ease-out),
-    border-color var(--duration-base) ease;
-}
-
-/* 悬停抬升只在有指针悬停能力的设备上生效，触屏不留下「粘滞」抬升 */
-@media (hover: hover) {
-  .portal-card:hover {
-    transform: translateY(-4px);
-    border-color: var(--border);
-    box-shadow: var(--shadow-card);
-  }
-}
-
-.portal-card:focus-within {
-  border-color: var(--blue);
-}
-
-/* ---------- 文本 ---------- */
-.portal-text-sub {
-  color: var(--ink-2);
-  font-size: 15px;
-  line-height: 1.5;
-}
-
-.portal-text-weak {
-  color: var(--ink-3);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-/* ---------- 响应式 ---------- */
-@media (max-width: 1100px) {
-  .portal-grid--4 {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 900px) {
-  .portal-grid--4,
-  .portal-grid--3 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .portal-section {
-    padding: 64px 0;
-  }
-
-  .portal-section__head {
-    margin-bottom: var(--space-8);
-  }
-}
-
-@media (max-width: 640px) {
-  .portal-container {
-    padding: 0 var(--space-4);
-  }
-
-  .portal-grid--4,
-  .portal-grid--3,
-  .portal-grid--2 {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .portal-section {
-    padding: var(--space-12) 0;
-  }
-
-  .portal-section__sub {
-    font-size: 17px;
-  }
-}
+@media (max-width: 350px) { .course-grid { grid-template-columns: minmax(0,1fr); } }

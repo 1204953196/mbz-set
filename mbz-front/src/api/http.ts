@@ -138,8 +138,8 @@ http.interceptors.response.use(
 export async function request<T>(config: SilentRequestConfig): Promise<T> {
   assertStringIds(config.params, "params");
   assertStringIds(config.data, "data");
-  // 练习/考试页面自己显示吸顶错误提示，避免同一条错误再弹一次全局 toast。
-  config.silent ??= (config.url ?? "").startsWith("/practice");
+  // 这些页面自行展示重试入口。旧对话请求失败时也不会在新对话里弹窗。
+  config.silent ??= ["/practice/", "/sales/chat", "/teaching/"].some(path => config.url?.startsWith(path));
   const response = await http.request<ApiResponse<T>>(config);
   return (response.data?.data ?? null) as T;
 }

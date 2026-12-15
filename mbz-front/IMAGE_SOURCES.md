@@ -1,9 +1,60 @@
 # 图片来源清单
 
-本目录（`public/images/`）下的图片全部来自百度图片（https://imgdata.baidu.com/）的检索结果，
+## 当前界面资源
+
+首页、登录、学习首页和课程卡片使用内置图像生成工具制作的三张原创插图，生成后转为 WebP。页面标题、按钮、课程名和表单均由 Vue 渲染。服务端返回的课程封面地址不影响这三张图的加载。
+
+| 文件 | 用途 | 文件大小 |
+| --- | --- | --- |
+| `public/images/study/hero.webp` | 公开首页主图、登录插图、学习首页的任务背景 | 176906 字节 |
+| `public/images/study/covers.webp` | 人工智能、Java、Vue、数据库四格课程封面 | 245934 字节 |
+| `public/images/study/more.webp` | 其他课程的四格封面 | 187256 字节 |
+| `public/mark.svg` | 用 SVG 路径绘制的品牌头像和页签图标 | 矢量 |
+
+课程封面由 `src/components/courses/CourseArt.vue` 选择对应象限。标记插图的用途是装饰，课程名称和功能说明使用独立文本，读屏时不会重复朗读。
+
+### 图像生成提示词
+
+#### `public/images/study/hero.webp`
+
+```text
+Use case: illustration-story. Asset type: ultra-wide panoramic 3:1 website hero illustration for a premium, friendly coding school. Generate a single full bleed illustration only, NO website UI, NO words or letters. This is a background for HTML text to be added later.
+A lovingly art-directed, stylish, modern Japanese flat editorial illustration with confident uniform thin midnight-navy ink outlines, crisp flat color blocks, subtle printed paper texture, playful details, like a beautifully designed indie coding magazine.
+LAYOUT CRITICAL: entire left 49% is BLANK, open very pale mint cream sky (#e5f7f0) extending through the image. No subjects left. Tiny pale atmospheric wisps of clouds are fine. A thin layer of misty rolling pale mint hills at the very bottom. All interesting artwork on the right half, centered at x=72%. Show a very cute original black cat mascot coder with pointy triangle ears, a long curling tail, tiny whiskers, big bright cream eyes with highlights, cheerful smile, wearing chunky golden-yellow headphones and a teal hoodie, front three-quarter view, seated working at a pale silver cream open laptop with a bold dark teal </> code sticker on the lid, one little paw resting on keyboard. Cat is LARGE, headphones nearly at top edge. Cozy warm blonde oak desk reaches to bottom of frame. Laptop toward center, cat to its right. On desk: amber coffee mug, small stack of 2 coding books, a little potted leafy houseplant. Surround the cat with whimsical floating hand-inked programming symbols { }, a small outlined code window with short colorful lines and a tiny yellow sparkle, a paper plane with dashed trajectory. Background of the right half: pale teal stylized mountain landscape, trails of white clouds and a few distant dark teal pine trees and bushes at right edge, an apricot sun. Dynamic asymmetric panoramic composition, strong clear silhouette of cute cat + laptop. Maintain calm, sunny daylight. Bottom edge of art cropped at tabletop. Limited harmonious palette of seafoam mint, deep teal, midnight ink, butter yellow accents, off-white. No text, no typography, no numbers, no watermark, no extra characters, no borders, no drop shadow, no 3D, no gradients. Wide 3:1 aspect ratio.
+```
+
+#### `public/images/study/covers.webp`
+
+```text
+Use case: illustration-story. Produce a single perfectly aligned 2 by 2 SPRITE ATLAS for an illustrated coding course catalog website, landscape 2:1 format. It must have FOUR equal-size edge-to-edge rectangular illustrated tiles in a precise two column, two row grid, abutting at exactly the center horizontal and vertical axes, no margins, no lines between, no gutters, no frames, no rounding, no shadows between. Every individual tile is a landscape illustration with its main subject centered, at least 12% breathing room all around. No title, no typography.
+The style is a premium indie tech magazine's lively editorial cartoon illustrations with clean dark navy uniform ink outlines, big simple graphic shapes, flat colors with a hint of printed grain texture, joyful and polished like modern Japanese stationery. Simple soft solid-colored backdrops dotted with tiny starbursts, geometric lines, small clouds or abstract details, a subtle color block shadow beneath the main object. Each object is dynamic and tilted at a fun angle and very legible at small sizes.
+Upper LEFT quarter: On a soft periwinkle lavender background, a friendly floating white and violet round AI assistant robot with a dark navy face screen, happy cyan eyes, tiny antenna and little waving arm, orbiting small sparkles with digital network nodes.
+Upper RIGHT quarter: On a pale peach/apricot background, a bold red-orange steaming coffee mug with a cream Java steam symbol on it, on a stack of two cream and red programming books, decorative code braces and sparkles.
+Lower LEFT quarter: On a soft turquoise mint-green background, a bold, large two-tone emerald and dark navy V-shaped Vue.js programming logo standing in front of a cute tilted retro web browser window with layout blocks in it and a white cursor arrow, little sparkle accents.
+Lower RIGHT quarter: On a pastel sky blue background, a dimensional cartoon of a royal blue database cylinder stack with a cute small dolphin jumping above and to the right of it, yellow sparkle and small bubble accents.
+No people, no cats, no writing, no words, no photographic elements. Each item is centered in the corresponding quadrant. Perfect grid aligned at exact half width and half height.
+```
+
+#### `public/images/study/more.webp`
+
+```text
+Use case: illustration-story. Produce a single perfectly aligned 2 by 2 SPRITE ATLAS for an illustrated coding course catalog website, landscape 2:1 format. It must have FOUR equal-size edge-to-edge rectangular illustrated tiles in a precise two column, two row grid, abutting at exactly the center horizontal and vertical axes, no margins, no lines between, no gutters, no frames, no rounding, no shadows between. Every individual tile is a landscape illustration with its main subject centered, at least 12% breathing room all around. No title, no typography.
+The style is a premium indie tech magazine's lively editorial cartoon illustrations with clean dark navy uniform ink outlines, big simple graphic shapes, flat colors with a hint of printed grain texture, joyful and polished like modern Japanese stationery. Simple soft solid-colored backdrops dotted with tiny starbursts, geometric lines, small clouds or abstract details, a subtle color block shadow beneath the main object. Each object is dynamic and tilted at a fun angle and very legible at small sizes.
+Upper LEFT quarter: On a golden yellow background, a floating tilted cute retro cream and navy web browser window with big stylized solid golden "JS" letters in a square and a white cursor arrow, small geometric sparkles.
+Upper RIGHT quarter: On a pale powder blue background, an elegant paper rocket in cream and red with a navy porthole launching in front of a friendly blue cloud, some server racks, emphasized speed lines, little stars.
+Lower LEFT quarter: On a pastel pistachio background, 3D graphic of a green microprocessor chip with a soft glowing green cube hovering over it, small surrounding angular digital lines, tiny yellow sparkles.
+Lower RIGHT quarter: On a soft rose peach pink background, a miniature isometric network of cute stacked square pink and cream cubes connected with navy lines, small satellite spheres around it and sparkles.
+No people, no cats, no words except JS in first quadrant, no photographic elements. Each item is centered in its corresponding quadrant. Perfect grid aligned at exact half width and half height.
+```
+
+## 旧版素材归档
+
+下列来源记录保留供历史版本核对。新版官网不使用旧轮播、热门课图和示例讲师头像。
+
+以下历史图片来自百度图片（https://imgdata.baidu.com/）的检索结果，
 下载后**本地化存放**，页面不热链外部地址。
 
-## 筛选口径
+### 筛选口径
 
 - 丢弃百度标注 `isCopyright != 0` 的结果；
 - 丢弃替换地址指向 `copyright.bdstatic.com`（视觉中国等版权图库）的结果；
@@ -13,7 +64,7 @@
 **重要**：以上只是自动过滤，**不等于授权**。这些图片的著作权仍属于原始权利人，
 来源页见下表。用于对外正式发布前，请逐条确认授权，或换成自有 / 明确可商用的素材。
 
-## 清单
+### 清单
 
 | 文件 | 用途 | 尺寸 | 原始来源站 | 来源页标题 | 百度图片地址 |
 |---|---|---|---|---|---|
